@@ -1,0 +1,33 @@
+# uniffi-bindgen-react-native configuration.
+# Native module name (podspec, TurboModule, C++ namespace). Without it ubrn
+# derives the generic "Mls" from the npm package name.
+name: MlsNative
+
+# https://jhugman.github.io/uniffi-bindgen-react-native/reference/config-yaml.html
+rust:
+  directory: ./rust
+  manifestPath: Cargo.toml
+
+bindings:
+  cpp: cpp/generated
+  ts: src/generated
+
+turboModule:
+  # The generated index installs the native module and re-exports the
+  # bindings. The public API in src/index.ts wraps it.
+  entrypoint: src/generated/index.tsx
+
+android:
+  # React Native 0.76+ and Expo SDK 52+ require API 24.
+  apiLevel: 24
+  targets:
+    - arm64-v8a
+    - armeabi-v7a
+    - x86_64
+
+ios:
+  frameworkName: build/ReactNativeMlsFramework
+  targets:
+    - aarch64-apple-ios
+    - aarch64-apple-ios-sim
+    - x86_64-apple-ios
