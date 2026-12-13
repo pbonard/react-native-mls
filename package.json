@@ -47,7 +47,7 @@
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "test": "jest",
     "test:rust": "cargo test --manifest-path rust/Cargo.toml",
-    "test:bindings": "cargo build --manifest-path rust/Cargo.toml && cd rust && ubrn generate napi bindings --library \"$PWD/target/debug/libreact_native_mls.so\" --ts-dir ../test/napi --lib-absolute",
+    "test:bindings": "bash scripts/test-bindings.sh",
     "ubrn:ios": "ubrn build ios --config ubrn.config.yaml --release --and-generate",
     "ubrn:android": "ubrn build android --config ubrn.config.yaml --release --and-generate"
   },
