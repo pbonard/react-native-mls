@@ -1,0 +1,7 @@
+[env]
+# Build AWS-LC without its CPU jitter entropy source. On iOS simulators and
+# Android emulators it crashes (SIGSEGV in jent_entropy_init_ex) the first
+# time crypto is used. AWS-LC then takes its randomness from the operating
+# system (getrandom on Android, the system generator on iOS), as other
+# non-FIPS builds do.
+AWS_LC_SYS_NO_JITTER_ENTROPY = "1"
