@@ -135,6 +135,26 @@ describe('react-native-mls (against the real Rust library)', () => {
     expect(() => group.exportSecret('l', '', -1)).toThrow(RangeError);
   });
 
+  it('disposes native objects', () => {
+    const alice = MlsClient.create('alice');
+    const group = alice.createGroup('disposable');
+    const groupId = group.groupId;
+
+    group.dispose();
+    // Using a disposed object throws instead of touching freed memory.
+    expect(() => group.epoch).toThrow();
+    // Disposing twice is harmless.
+    expect(() => group.dispose()).not.toThrow();
+
+    // Disposing a group handle frees only that handle: the client still
+    // holds the group's state and can load it again.
+    expect(alice.loadGroup(groupId).epoch).toBe(0);
+
+    alice.dispose();
+    expect(() => alice.createGroup()).toThrow();
+    expect(() => alice.dispose()).not.toThrow();
+  });
+
   it('supports an out-of-band ratchet tree', () => {
     const alice = MlsClient.create('alice', { useRatchetTreeExtension: false });
     const bob = MlsClient.create('bob');

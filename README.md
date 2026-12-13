@@ -131,6 +131,17 @@ Every operation changes the state, including encrypting and decrypting, because 
 
 The bytes contain private keys. Store them in the iOS Keychain or Android Keystore, or encrypt them with a key held there (for example `expo-secure-store` with an encrypted MMKV or SQLite database).
 
+### Freeing native memory
+
+Clients and groups live in native memory and are freed when JavaScript garbage-collects them, which can be much later. To free one as soon as you are done with it, call `dispose()`:
+
+```ts
+group.dispose(); // frees this group handle; client.loadGroup(id) still works
+client.dispose(); // frees the client
+```
+
+Using an object after `dispose()` throws. Calling `dispose()` twice does nothing.
+
 ### Verifying identities
 
 MLS authenticates members by their credential, and this library uses basic credentials, which hold the identity you pass to `MlsClient.create`. **Your app must check that a member's identity and `signatureKey` belong to the account they claim**, for example against your server's directory or by comparing safety numbers. Without that check, a malicious server could add someone under a fake name.
