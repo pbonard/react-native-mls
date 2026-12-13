@@ -1,0 +1,40 @@
+[package]
+name = "react-native-mls"
+version = "0.1.0"
+edition = "2021"
+description = "UniFFI bindings over mls-rs (RFC 9420) for the react-native-mls package"
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/react-native-mls/react-native-mls"
+publish = false
+rust-version = "1.82"
+
+[lib]
+name = "react_native_mls"
+# staticlib: linked into the iOS xcframework and the Android .so by ubrn.
+# cdylib: used on the host to read UniFFI metadata when generating bindings.
+# lib: used by the Rust tests.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+mls-rs = { version = "0.58", default-features = false, features = [
+    "std",
+    "by_ref_proposal",
+    "fast_serialize",
+    "out_of_order",
+    "prior_epoch",
+    "private_message",
+    "tree_index",
+] }
+mls-rs-codec = "0.7"
+mls-rs-core = { version = "0.27", default-features = false, features = ["std"] }
+mls-rs-crypto-rustcrypto = "0.24"
+thiserror = "2"
+# Must match the uniffi version pinned by uniffi-bindgen-react-native.
+uniffi = "=0.31"
+zeroize = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "z"
+strip = "symbols"

@@ -1,0 +1,72 @@
+# Publishes to npm when a version tag (v1.2.3) is pushed. The tarball
+# includes the prebuilt iOS and Android binaries built in this run, and is
+# published with npm provenance so users can verify where they came from.
+#
+# Setup: add an NPM_TOKEN repository secret (or configure npm trusted
+# publishing for this workflow and remove NODE_AUTH_TOKEN).
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    uses: ./.github/workflows/build-native.yml
+
+  publish:
+    needs: native
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Check the tag matches package.json
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $VERSION" >&2
+            exit 1
+          fi
+
+      - name: Download Android binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: android-jniLibs
+          path: android/src/main/jniLibs
+
+      - name: Download iOS xcframework
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-xcframework
+          path: build/ReactNativeMlsFramework.xcframework
+
+      - name: Build JS
+        run: yarn prepare
+
+      - name: Check package contents
+        run: |
+          npm pack --dry-run 2>&1 | tee pack.txt
+          grep -q 'build/ReactNativeMlsFramework.xcframework/Info.plist' pack.txt
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            grep -q "android/src/main/jniLibs/$abi/libreact_native_mls.a" pack.txt
+          done
+
+      - name: Publish
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
