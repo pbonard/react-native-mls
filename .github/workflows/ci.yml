@@ -101,6 +101,39 @@ jobs:
           GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx6g'
         run: yarn example build:android:release
 
+      # TEMPORARY: diagnose the AWS-LC crash on x86_64 Android (PR 2).
+      - name: Inspect libmls-native.so (x86_64)
+        continue-on-error: true
+        run: |
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          so=$(find example/android/app/build -path '*x86_64*' -name libmls-native.so | head -1)
+          echo "library: $so"
+          echo "::group::program headers and sections"
+          "$bin/llvm-readelf" -lSW "$so"
+          echo "::endgroup::"
+          echo "::group::dynamic section (TEXTREL, flags)"
+          "$bin/llvm-readelf" -dW "$so"
+          echo "::endgroup::"
+          echo "::group::relocation types"
+          "$bin/llvm-readelf" -rW "$so" | awk '{print $3}' | sort | uniq -c | sort -rn | head -20
+          echo "::endgroup::"
+          for pat in 'evp_pkey.*ManagedPointer.*generate' 'jent_entropy_init_ex$'; do
+            sym=$("$bin/llvm-nm" --defined-only "$so" | grep -E "$pat" | head -1 | awk '{print $3}')
+            echo "::group::disassembly of $sym"
+            "$bin/llvm-objdump" -d --demangle --no-show-raw-insn --disassemble-symbols="$sym" "$so" | head -80
+            echo "::endgroup::"
+          done
+          echo "::group::dynamic relocations against .bss / data objects called"
+          "$bin/llvm-objdump" --dynamic-reloc "$so" | head -40
+          "$bin/llvm-readelf" -rW "$so" | grep -E "IRELATIVE|R_X86_64_64 .*FUNC" | head -40
+          echo "::endgroup::"
+          echo "::group::other libraries in the APK with aws_lc or BoringSSL symbols"
+          for lib in $(find example/android/app/build -path '*x86_64*' -name '*.so' | sort -u); do
+            n=$("$bin/llvm-nm" -D --defined-only "$lib" 2>/dev/null | grep -c -E 'aws_lc|EVP_PKEY|CRYPTO_once' || true)
+            [ "$n" != "0" ] && echo "$n $lib"
+          done
+          echo "::endgroup::"
+
       - name: Stop Gradle daemon
         working-directory: example/android
         run: ./gradlew --stop
