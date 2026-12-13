@@ -8,7 +8,19 @@ const {
   withGradleProperties,
   withPodfileProperties,
   WarningAggregator,
-} = require('@expo/config-plugins');
+} = loadConfigPlugins();
+
+// Resolve config plugins through the app's own `expo` package, as Expo
+// recommends: it works with strict package managers (pnpm) where
+// @expo/config-plugins is not hoisted. The fallback serves this repo's tests,
+// where expo is only installed in the example workspace.
+function loadConfigPlugins() {
+  try {
+    return require('expo/config-plugins');
+  } catch {
+    return require('@expo/config-plugins');
+  }
+}
 
 const pkg = require('../package.json');
 
