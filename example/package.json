@@ -16,7 +16,11 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "build:ios": "xcodebuild ONLY_ACTIVE_ARCH=YES -workspace ios/MLSExample.xcworkspace -UseNewBuildSystem=YES -scheme MLSExample -configuration Debug -sdk iphonesimulator -derivedDataPath ios/build -quiet",
-    "build:android": "cd android && ./gradlew assembleDebug -DtestBuildType=debug -Dorg.gradle.jvmargs=-Xmx4g"
+    "build:android": "cd android && ./gradlew assembleDebug -DtestBuildType=debug -Dorg.gradle.jvmargs=-Xmx4g",
+    "build:ios:release": "xcodebuild ONLY_ACTIVE_ARCH=YES -workspace ios/MLSExample.xcworkspace -UseNewBuildSystem=YES -scheme MLSExample -configuration Release -sdk iphonesimulator -derivedDataPath ios/build -quiet",
+    "build:android:release": "cd android && ./gradlew assembleRelease -Dorg.gradle.jvmargs=-Xmx4g",
+    "e2e:ios": "bash e2e/run-ios.sh",
+    "e2e:android": "bash e2e/run-android.sh"
   },
   "private": true,
   "devDependencies": {

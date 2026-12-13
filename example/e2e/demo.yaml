@@ -1,0 +1,15 @@
+# End-to-end check of the example app on a simulator or emulator: the
+# app runs the MLS demo against the real Rust library at launch and
+# prints each step, so these lines only appear if it all worked.
+appId: io.github.reactnativemls.example
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "react-native-mls native .*"
+    timeout: 60000
+- assertVisible: "Alice created a group and added Bob .*"
+- assertVisible: "Bob joined: 2 members"
+- assertVisible: 'Alice decrypted: "Hello from Bob!" .*'
+- assertVisible: "Alice restored from saved state: 1 group\\(s\\)"
+- assertNotVisible: "Error:.*"
+- assertNotVisible: "Native module not available.*"

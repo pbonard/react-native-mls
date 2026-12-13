@@ -94,10 +94,45 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      # Release, so the JS is bundled into the APK and no Metro server is
+      # needed on the emulator.
       - name: Build example for Android
         env:
           GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx6g'
-        run: yarn example build:android
+        run: yarn example build:android:release
+
+      - name: Stop Gradle daemon
+        working-directory: example/android
+        run: ./gradlew --stop
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: End-to-end test on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: yarn example e2e:android
+
+      - name: Upload Maestro output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-android
+          path: example/e2e/output
+          if-no-files-found: ignore
 
   example-ios:
     needs: native
@@ -125,5 +160,29 @@ jobs:
       - name: Prebuild Expo example for iOS
         run: yarn example expo prebuild --platform ios
 
+      # Release, so the JS is bundled into the app and no Metro server is
+      # needed on the simulator.
       - name: Build example for iOS
-        run: yarn example build:ios
+        run: yarn example build:ios:release
+
+      - name: Install JDK for Maestro
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: End-to-end test on an iOS simulator
+        run: yarn example e2e:ios
+
+      - name: Upload Maestro output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-ios
+          path: example/e2e/output
+          if-no-files-found: ignore

@@ -86,3 +86,4 @@ rust_modules/
 
 # Node N-API bindings generated for tests (yarn test:bindings)
 test/napi/
+example/e2e/output/
