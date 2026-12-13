@@ -72,7 +72,12 @@ jobs:
           key: ios
 
       - name: Build Rust for iOS
-        # Points bindgen at the matching SDK headers for each target.
+        # IPHONEOS_DEPLOYMENT_TARGET makes rustc and the AWS-LC C build target
+        # the same iOS version (the package minimum). Without it AWS-LC is
+        # built for the SDK's iOS version and the link fails. The SDK paths
+        # point bindgen at the matching headers for each target.
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: '15.1'
         run: |
           device_sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
           sim_sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
