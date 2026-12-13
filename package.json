@@ -102,9 +102,9 @@
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
+    "expo": "*",
     "react": "*",
-    "react-native": "*",
-    "expo": "*"
+    "react-native": "*"
   },
   "workspaces": [
     "example"
