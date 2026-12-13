@@ -132,6 +132,8 @@ jobs:
         with:
           name: e2e-android
           path: example/e2e/output
+          # Maestro writes its screenshots under a hidden .maestro folder.
+          include-hidden-files: true
           if-no-files-found: ignore
 
   example-ios:
@@ -185,4 +187,6 @@ jobs:
         with:
           name: e2e-ios
           path: example/e2e/output
+          # Maestro writes its screenshots under a hidden .maestro folder.
+          include-hidden-files: true
           if-no-files-found: ignore
