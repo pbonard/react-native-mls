@@ -58,8 +58,12 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
-      - name: Install Rust iOS targets
-        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      # bindgen-cli: aws-lc-sys has no pre-generated bindings for the iOS
+      # targets, so it generates them at build time.
+      - name: Install Rust iOS targets and bindgen-cli
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          cargo install bindgen-cli --locked
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
@@ -68,7 +72,14 @@ jobs:
           key: ios
 
       - name: Build Rust for iOS
-        run: yarn ubrn build ios --config ubrn.config.yaml --release
+        # Points bindgen at the matching SDK headers for each target.
+        run: |
+          device_sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          sim_sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios="--sysroot=$device_sdk"
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim="--sysroot=$sim_sdk"
+          export BINDGEN_EXTRA_CLANG_ARGS_x86_64_apple_ios="--sysroot=$sim_sdk"
+          yarn ubrn build ios --config ubrn.config.yaml --release
 
       - name: Upload iOS xcframework
         uses: actions/upload-artifact@v4
