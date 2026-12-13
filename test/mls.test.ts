@@ -18,7 +18,7 @@ function app(msg: ProcessedMessage) {
 describe('react-native-mls (against the real Rust library)', () => {
   it('lists the supported cipher suites', () => {
     expect(supportedCipherSuites()).toEqual(
-      expect.arrayContaining([1, 2, 3, 7])
+      expect.arrayContaining([1, 2, 3, 5, 7])
     );
   });
 

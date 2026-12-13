@@ -1,7 +1,7 @@
 //! UniFFI surface of `react-native-mls`.
 //!
 //! A thin, stable wrapper over [mls-rs](https://github.com/awslabs/mls-rs)
-//! with the pure-Rust RustCrypto provider. Everything crosses the FFI as
+//! with the AWS-LC crypto provider (aws-lc-rs). Everything crosses the FFI as
 //! bytes (TLS-serialized MLS messages), so the JavaScript side never depends
 //! on mls-rs types, and the security of the protocol comes from mls-rs.
 
@@ -17,7 +17,7 @@ use mls_rs::identity::basic::{BasicCredential, BasicIdentityProvider};
 use mls_rs::identity::SigningIdentity;
 use mls_rs::mls_rules::{CommitOptions, DefaultMlsRules};
 use mls_rs::{CipherSuite, CipherSuiteProvider, CryptoProvider, ExtensionList, MlsMessage};
-use mls_rs_crypto_rustcrypto::RustCryptoProvider;
+use mls_rs_crypto_awslc::AwsLcCryptoProvider;
 use zeroize::Zeroizing;
 
 mod error;
@@ -30,13 +30,16 @@ use storage::{SharedStore, Store};
 
 uniffi::setup_scaffolding!();
 
+/// The crypto provider: AWS-LC through aws-lc-rs.
+type Provider = AwsLcCryptoProvider;
+
 type Config = IntoConfigOutput<
     WithMlsRules<
         DefaultMlsRules,
         WithIdentityProvider<
             BasicIdentityProvider,
             WithCryptoProvider<
-                RustCryptoProvider,
+                Provider,
                 WithKeyPackageRepo<SharedStore, WithGroupStateStorage<SharedStore, BaseConfig>>,
             >,
         >,
@@ -51,6 +54,8 @@ pub mod cipher_suites {
     pub const P256_AES128: u16 = 2;
     /// MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519
     pub const CURVE25519_CHACHA: u16 = 3;
+    /// MLS_256_DHKEMP521_AES256GCM_SHA512_P521
+    pub const P521_AES256: u16 = 5;
     /// MLS_256_DHKEMP384_AES256GCM_SHA384_P384
     pub const P384_AES256: u16 = 7;
 }
@@ -58,7 +63,7 @@ pub mod cipher_suites {
 /// Cipher suites supported by this build.
 #[uniffi::export]
 pub fn supported_cipher_suites() -> Vec<u16> {
-    RustCryptoProvider::default()
+    Provider::default()
         .supported_cipher_suites()
         .into_iter()
         .map(u16::from)
@@ -194,7 +199,7 @@ impl MlsClient {
         let inner = mls_rs::Client::builder()
             .group_state_storage(store.clone())
             .key_package_repo(store.clone())
-            .crypto_provider(RustCryptoProvider::default())
+            .crypto_provider(Provider::default())
             .identity_provider(BasicIdentityProvider::new())
             .mls_rules(DefaultMlsRules::new().with_commit_options(commit_options))
             .key_package_lifetime(Duration::from_secs(settings.key_package_lifetime_seconds))
@@ -242,7 +247,7 @@ impl MlsClient {
         }
         let options = options.unwrap_or_default();
 
-        let provider = RustCryptoProvider::default()
+        let provider = Provider::default()
             .cipher_suite_provider(CipherSuite::from(cipher_suite))
             .ok_or(MlsError::UnsupportedCipherSuite { cipher_suite })?;
         let (secret_key, public_key) =
@@ -272,7 +277,7 @@ impl MlsClient {
     pub fn restore(state: Vec<u8>) -> Result<Arc<Self>, MlsError> {
         let state = Zeroizing::new(state);
         let (secrets, settings, store) = state::decode(&state)?;
-        if RustCryptoProvider::default()
+        if Provider::default()
             .cipher_suite_provider(CipherSuite::from(secrets.cipher_suite))
             .is_none()
         {

@@ -18,11 +18,40 @@ fn expect_app(msg: ProcessedMessage) -> (Vec<u8>, Vec<u8>) {
 #[test]
 fn supports_expected_cipher_suites() {
     let suites = supported_cipher_suites();
-    for cs in [1, 2, 3, 7] {
+    for cs in [1, 2, 3, 5, 7] {
         assert!(
             suites.contains(&cs),
             "missing cipher suite {cs}: {suites:?}"
         );
+    }
+}
+
+#[test]
+fn every_cipher_suite_runs_a_conversation() {
+    for cs in supported_cipher_suites() {
+        let alice = MlsClient::create(b"alice".to_vec(), cs, None).unwrap();
+        let bob = MlsClient::create(b"bob".to_vec(), cs, None).unwrap();
+
+        let group = alice.create_group(None).unwrap();
+        let bundle = group
+            .add_members(vec![bob.generate_key_package().unwrap()])
+            .unwrap();
+        group.merge_pending_commit().unwrap();
+        let bob_group = bob.join_group(bundle.welcome.unwrap(), None).unwrap();
+
+        let ct = bob_group.encrypt(b"hello".to_vec(), None).unwrap();
+        let (sender, data) = expect_app(group.process_message(ct).unwrap());
+        assert_eq!((sender, data), (b"bob".to_vec(), b"hello".to_vec()), "{cs}");
+
+        // The exported state, with its signature key, restores under the same suite.
+        let restored = MlsClient::restore(alice.export_state().unwrap()).unwrap();
+        let ct = restored
+            .load_group(group.group_id())
+            .unwrap()
+            .encrypt(b"again".to_vec(), None)
+            .unwrap();
+        let (_, data) = expect_app(bob_group.process_message(ct).unwrap());
+        assert_eq!(data, b"again", "{cs}");
     }
 }
 
