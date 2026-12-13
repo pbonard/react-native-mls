@@ -28,9 +28,13 @@ jobs:
           key: android
 
       - name: Build Rust for Android
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
-        run: yarn ubrn build android --config ubrn.config.yaml --release
+        # ANDROID_NDK_LATEST_HOME is set by the runner image, so it is read
+        # from the shell (the workflow `env` context only has workflow vars).
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_NDK_LATEST_HOME}"
+          test -d "$ANDROID_NDK_HOME" || { echo "Android NDK not found" >&2; exit 1; }
+          echo "Using NDK at $ANDROID_NDK_HOME"
+          yarn ubrn build android --config ubrn.config.yaml --release
 
       - name: Upload Android binaries
         uses: actions/upload-artifact@v4
