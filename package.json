@@ -66,14 +66,14 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pbonard/react-native-mls.git"
+    "url": "git+https://github.com/react-native-mls/react-native-mls.git"
   },
-  "author": "pbonard (https://github.com/pbonard)",
+  "author": "react-native-mls (https://github.com/react-native-mls)",
   "license": "Apache-2.0",
   "bugs": {
-    "url": "https://github.com/pbonard/react-native-mls/issues"
+    "url": "https://github.com/react-native-mls/react-native-mls/issues"
   },
-  "homepage": "https://github.com/pbonard/react-native-mls#readme",
+  "homepage": "https://github.com/react-native-mls/react-native-mls#readme",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },
@@ -133,7 +133,7 @@
     "type": "modules",
     "jsSrcsDir": "src/generated",
     "android": {
-      "javaPackageName": "io.github.pbonard.reactnativemls"
+      "javaPackageName": "io.github.reactnativemls"
     }
   },
   "prettier": {

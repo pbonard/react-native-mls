@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 description = "UniFFI bindings over mls-rs (RFC 9420) for the react-native-mls package"
 license = "Apache-2.0 OR MIT"
-repository = "https://github.com/pbonard/react-native-mls"
+repository = "https://github.com/react-native-mls/react-native-mls"
 publish = false
 rust-version = "1.82"
 

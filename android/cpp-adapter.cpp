@@ -7,10 +7,10 @@
 namespace jsi = facebook::jsi;
 namespace react = facebook::react;
 
-// Automated testing checks Java_io_github_pbonard_reactnativemls_MlsNativeModule and mlsnative
+// Automated testing checks Java_io_github_reactnativemls_MlsNativeModule and mlsnative
 // by comparing the whole line here.
 /*
-Java_io_github_pbonard_reactnativemls_MlsNativeModule_nativeMultiply(JNIEnv *env, jclass type, jdouble a, jdouble b) {
+Java_io_github_reactnativemls_MlsNativeModule_nativeMultiply(JNIEnv *env, jclass type, jdouble a, jdouble b) {
     return mlsnative::multiply(a, b);
 }
 */
@@ -18,7 +18,7 @@ Java_io_github_pbonard_reactnativemls_MlsNativeModule_nativeMultiply(JNIEnv *env
 // Installer coming from MlsNativeModule
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_io_github_pbonard_reactnativemls_MlsNativeModule_nativeInstallRustCrate(
+Java_io_github_reactnativemls_MlsNativeModule_nativeInstallRustCrate(
     JNIEnv *env,
     jclass type,
     jlong rtPtr,
@@ -37,7 +37,7 @@ Java_io_github_pbonard_reactnativemls_MlsNativeModule_nativeInstallRustCrate(
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_io_github_pbonard_reactnativemls_MlsNativeModule_nativeCleanupRustCrate(JNIEnv *env, jclass type, jlong rtPtr) {
+Java_io_github_reactnativemls_MlsNativeModule_nativeCleanupRustCrate(JNIEnv *env, jclass type, jlong rtPtr) {
     auto runtime = reinterpret_cast<jsi::Runtime *>(rtPtr);
     return mlsnative::cleanupRustCrate(*runtime);
 }
