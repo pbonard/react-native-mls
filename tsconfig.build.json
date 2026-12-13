@@ -1,4 +1,13 @@
 {
   "extends": "./tsconfig",
-  "exclude": ["example", "lib"]
+  "exclude": [
+    "example",
+    "lib",
+    "test",
+    "plugin",
+    "rust"
+  ],
+  "include": [
+    "src"
+  ]
 }

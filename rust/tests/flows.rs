@@ -19,7 +19,10 @@ fn expect_app(msg: ProcessedMessage) -> (Vec<u8>, Vec<u8>) {
 fn supports_expected_cipher_suites() {
     let suites = supported_cipher_suites();
     for cs in [1, 2, 3, 7] {
-        assert!(suites.contains(&cs), "missing cipher suite {cs}: {suites:?}");
+        assert!(
+            suites.contains(&cs),
+            "missing cipher suite {cs}: {suites:?}"
+        );
     }
 }
 
@@ -58,13 +61,18 @@ fn create_add_message_remove() {
     );
     assert_eq!(
         group.export_secret(b"call".to_vec(), vec![], 32).unwrap(),
-        carol_group.export_secret(b"call".to_vec(), vec![], 32).unwrap()
+        carol_group
+            .export_secret(b"call".to_vec(), vec![], 32)
+            .unwrap()
     );
 
     // Application messages in both directions.
     let ct = bob_group.encrypt(b"hi all".to_vec(), None).unwrap();
     let (sender, data) = expect_app(group.process_message(ct.clone()).unwrap());
-    assert_eq!((sender.as_slice(), data.as_slice()), (&b"bob"[..], &b"hi all"[..]));
+    assert_eq!(
+        (sender.as_slice(), data.as_slice()),
+        (&b"bob"[..], &b"hi all"[..])
+    );
     let (_, data) = expect_app(carol_group.process_message(ct).unwrap());
     assert_eq!(data, b"hi all");
 
@@ -79,7 +87,11 @@ fn create_add_message_remove() {
     group.merge_pending_commit().unwrap();
 
     match bob_group.process_message(bundle.commit.clone()).unwrap() {
-        ProcessedMessage::Commit { epoch, removed_self, .. } => {
+        ProcessedMessage::Commit {
+            epoch,
+            removed_self,
+            ..
+        } => {
             assert_eq!(epoch, 2);
             assert!(!removed_self);
         }
@@ -136,7 +148,10 @@ fn export_and_restore_mid_conversation() {
     let bundle = bob_group.commit().unwrap();
     bob_group.merge_pending_commit().unwrap();
     group.process_message(bundle.commit).unwrap();
-    assert_eq!(group.epoch_authenticator().unwrap(), bob_group.epoch_authenticator().unwrap());
+    assert_eq!(
+        group.epoch_authenticator().unwrap(),
+        bob_group.epoch_authenticator().unwrap()
+    );
 }
 
 #[test]
@@ -213,7 +228,9 @@ fn clear_pending_commit_after_lost_race() {
 fn errors_are_typed() {
     assert!(matches!(
         MlsClient::create(b"x".to_vec(), 0xBEEF, None),
-        Err(MlsError::UnsupportedCipherSuite { cipher_suite: 0xBEEF })
+        Err(MlsError::UnsupportedCipherSuite {
+            cipher_suite: 0xBEEF
+        })
     ));
     assert!(matches!(
         MlsClient::create(vec![], CS, None),

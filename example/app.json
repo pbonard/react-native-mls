@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Mls Example",
+    "name": "MLS Example",
     "slug": "react-native-mls-example",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,7 +8,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "mls.example"
+      "bundleIdentifier": "io.github.pbonard.mlsexample"
     },
     "android": {
       "adaptiveIcon": {
@@ -17,10 +17,10 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "package": "mls.example"
+      "package": "io.github.pbonard.mlsexample"
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    }
+    "plugins": [
+      "../app.plugin.js"
+    ]
   }
 }

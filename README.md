@@ -1,37 +1,204 @@
 # react-native-mls
 
-MLS (RFC 9420) end-to-end encryption for React Native and Expo, powered by mls-rs
+[Messaging Layer Security](https://www.rfc-editor.org/rfc/rfc9420) (MLS, RFC 9420) end-to-end encryption for React Native and Expo.
+
+- **Native speed.** Runs [mls-rs](https://github.com/awslabs/mls-rs) (AWS's Rust implementation of MLS) as compiled code on iOS and Android, called directly through JSI. There is no WebView and no WASM.
+- **No Rust needed.** The npm package ships prebuilt iOS and Android binaries. Install it and build, locally or with EAS Build.
+- **Expo ready.** Add the config plugin and make a development build.
+- **Your storage.** The library returns its state as bytes. Store them wherever your app keeps secrets.
+
+> **Status: early.** The API may change before 1.0. The MLS protocol and cryptography come from mls-rs and the [RustCrypto](https://github.com/RustCrypto) crates. This package is a binding layer and has not been audited on its own.
+
+## Requirements
+
+| | Minimum |
+| --- | --- |
+| React Native | 0.76, with the New Architecture |
+| Expo SDK | 52 (development build; Expo Go is not supported) |
+| iOS | 15.1 |
+| Android | API 24 (Android 7.0) |
 
 ## Installation
 
+### Expo
 
-```sh
-npm install react-native-mls
+```bash
+npx expo install react-native-mls expo-dev-client
 ```
 
+Add the plugin to `app.json` / `app.config.js`:
+
+```json
+{
+  "expo": {
+    "plugins": ["react-native-mls"]
+  }
+}
+```
+
+Then make a development build:
+
+```bash
+eas build --profile development --platform all
+```
+
+or build locally with `npx expo run:ios` / `npx expo run:android`.
+
+The plugin only raises the iOS deployment target to 15.1 and the Android `minSdkVersion` to 24 when your app is set lower. To require higher versions, pass options:
+
+```json
+["react-native-mls", { "ios": { "deploymentTarget": "16.0" }, "android": { "minSdkVersion": 26 } }]
+```
+
+> Expo Go can't load custom native code. The package imports without error there, but the first call throws an error that explains you need a development build. Use `isAvailable()` to check first.
+
+### Bare React Native
+
+```bash
+npm install react-native-mls
+cd ios && pod install
+```
+
+Autolinking handles the rest.
 
 ## Usage
 
+```ts
+import { MlsClient } from 'react-native-mls';
 
-```js
-import { multiply } from 'react-native-mls';
+// Each device has its own client. The identity is what other members see.
+const alice = MlsClient.create('alice@example.com');
+const bob = MlsClient.create('bob@example.com');
 
-// ...
+// Bob publishes key packages to your server, so others can add him.
+const bobKeyPackage = bob.generateKeyPackage();
 
-const result = multiply(3, 7);
+// Alice creates a group and adds Bob.
+const group = alice.createGroup('chat-42');
+const { commit, welcome } = group.addMembers([bobKeyPackage]);
+// Send `welcome` to Bob and `commit` to the existing members (none yet).
+// Once your server accepts the commit:
+group.mergePendingCommit();
+
+// Bob joins from the Welcome message.
+const bobGroup = bob.joinGroup(welcome!);
+
+// Encrypt and decrypt application messages.
+const ciphertext = bobGroup.encrypt('hello Alice');
+const msg = group.processMessage(ciphertext);
+if (msg.type === 'application') {
+  console.log(msg.text()); // "hello Alice"
+}
 ```
 
+### Processing incoming messages
 
-## Contributing
+Pass every message your server delivers for a group to `processMessage`:
 
-- [Development workflow](CONTRIBUTING.md#development-workflow)
-- [Sending a pull request](CONTRIBUTING.md#sending-a-pull-request)
-- [Code of conduct](CODE_OF_CONDUCT.md)
+```ts
+const result = group.processMessage(bytes);
+switch (result.type) {
+  case 'application': // result.sender, result.data, result.text()
+    break;
+  case 'commit': // the group moved to result.epoch
+    if (result.removedSelf) client.deleteGroup(group.groupId);
+    break;
+  case 'proposal': // stored; takes effect with the next commit
+    break;
+}
+```
+
+### Commits and your delivery service
+
+MLS needs the server to put commits in order: only one commit per epoch can win. `addMembers`, `removeMembers` and `update` create a **pending** commit:
+
+1. Send `bundle.commit` to your server.
+2. If the server accepts it, call `group.mergePendingCommit()`.
+3. If the server rejects it because another member's commit got there first, call `group.clearPendingCommit()`, process the winning commit, then try again.
+
+### Saving state
+
+All secret state (the signature key, unused key packages and every group) is exported as one byte array:
+
+```ts
+const state = client.exportState(); // Uint8Array, contains private keys
+// later, after an app restart:
+const client = MlsClient.restore(state);
+const group = client.loadGroup(groupId);
+```
+
+Every operation changes the state, including encrypting and decrypting, because they advance key ratchets. **Save the state after each operation, before acting on its result.** For example, save before sending a message you just encrypted. Restoring an older state can reuse encryption keys.
+
+The bytes contain private keys. Store them in the iOS Keychain or Android Keystore, or encrypt them with a key held there (for example `expo-secure-store` with an encrypted MMKV or SQLite database).
+
+### Verifying identities
+
+MLS authenticates members by their credential, and this library uses basic credentials, which hold the identity you pass to `MlsClient.create`. **Your app must check that a member's identity and `signatureKey` belong to the account they claim**, for example against your server's directory or by comparing safety numbers. Without that check, a malicious server could add someone under a fake name.
+
+`group.epochAuthenticator()` returns a value all members share in the current epoch. Users can compare it to detect a split or tampered group.
+
+### Other features
+
+```ts
+group.members(); // [{ index, identity, signatureKey }]
+group.removeMembers([index]); // or removeMembersByIdentity(['bob@example.com'])
+group.update(); // refresh your keys (post-compromise security)
+group.proposeLeave(); // ask another member to remove you
+group.exportSecret('call', '', 32); // MLS exporter, e.g. to key media encryption
+client.generateKeyPackages(10);
+```
+
+Cipher suites (pass `{ cipherSuite }` to `MlsClient.create`):
+
+| Id | Name |
+| --- | --- |
+| 1 (default) | `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519` |
+| 2 | `MLS_128_DHKEMP256_AES128GCM_SHA256_P256` |
+| 3 | `MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519` |
+| 7 | `MLS_256_DHKEMP384_AES256GCM_SHA384_P384` |
+
+### Errors
+
+Failed operations throw `MlsError`, with a `code` of `INVALID_INPUT`, `UNSUPPORTED_CIPHER_SUITE`, `GROUP_NOT_FOUND`, `INVALID_STATE` or `PROTOCOL`:
+
+```ts
+import { MlsError } from 'react-native-mls';
+
+try {
+  client.loadGroup(id);
+} catch (e) {
+  if (MlsError.is(e, 'GROUP_NOT_FOUND')) { /* ... */ }
+}
+```
+
+## How it works
+
+```
+your app (TypeScript)
+  └─ react-native-mls public API        src/
+      └─ generated bindings (JSI)        uniffi-bindgen-react-native
+          └─ Rust wrapper crate          rust/
+              └─ mls-rs + mls-rs-crypto-rustcrypto (pure Rust, no OpenSSL)
+```
+
+The native module is a Turbo Module generated by [uniffi-bindgen-react-native](https://github.com/jhugman/uniffi-bindgen-react-native). The public API in `src/` wraps the generated bindings, so changes in the generator don't reach your app.
+
+## Development
+
+You need Rust (via `rustup`) and Node with Yarn. To build for iOS you need Xcode. To build for Android you need the NDK and `cargo install cargo-ndk`.
+
+```bash
+yarn                  # install
+yarn test:rust        # Rust tests
+yarn test:bindings    # build the Rust library and generate Node bindings (Linux)
+yarn test             # TypeScript API tests against the real Rust library
+yarn ubrn:ios         # build the xcframework and regenerate bindings
+yarn ubrn:android     # build the Android libraries and regenerate bindings
+yarn example ios      # run the Expo example app
+```
+
+Releases are built by `.github/workflows/release.yml`: pushing a `v*` tag builds the binaries on CI and publishes to npm with provenance.
 
 ## License
 
-MIT
-
----
-
-Made with [create-react-native-library](https://github.com/callstack/react-native-builder-bob)
+Apache-2.0. Made with [create-react-native-library](https://github.com/callstack/react-native-builder-bob) and [uniffi-bindgen-react-native](https://github.com/jhugman/uniffi-bindgen-react-native).

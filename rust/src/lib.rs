@@ -245,11 +245,12 @@ impl MlsClient {
         let provider = RustCryptoProvider::default()
             .cipher_suite_provider(CipherSuite::from(cipher_suite))
             .ok_or(MlsError::UnsupportedCipherSuite { cipher_suite })?;
-        let (secret_key, public_key) = provider
-            .signature_key_generate()
-            .map_err(|e| MlsError::Protocol {
-                message: format!("signature key generation failed: {e:?}"),
-            })?;
+        let (secret_key, public_key) =
+            provider
+                .signature_key_generate()
+                .map_err(|e| MlsError::Protocol {
+                    message: format!("signature key generation failed: {e:?}"),
+                })?;
 
         let secrets = ClientSecrets {
             cipher_suite,
@@ -313,9 +314,11 @@ impl MlsClient {
     /// key package should be used once; the private part is kept in the
     /// client state until it is used to join a group.
     pub fn generate_key_package(&self) -> Result<Vec<u8>, MlsError> {
-        let message =
-            self.inner
-                .generate_key_package_message(ExtensionList::new(), ExtensionList::new(), None)?;
+        let message = self.inner.generate_key_package_message(
+            ExtensionList::new(),
+            ExtensionList::new(),
+            None,
+        )?;
         Ok(message.to_bytes()?)
     }
 
@@ -448,8 +451,8 @@ impl MlsGroup {
         authenticated_data: Option<Vec<u8>>,
     ) -> Result<Vec<u8>, MlsError> {
         let mut group = self.lock();
-        let message =
-            group.encrypt_application_message(&plaintext, authenticated_data.unwrap_or_default())?;
+        let message = group
+            .encrypt_application_message(&plaintext, authenticated_data.unwrap_or_default())?;
         group.write_to_storage()?;
         Ok(message.to_bytes()?)
     }

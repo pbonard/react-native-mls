@@ -65,7 +65,9 @@ impl SharedStore {
     pub fn lock(&self) -> MutexGuard<'_, Store> {
         // A poisoned lock only means another thread panicked mid-operation;
         // the maps themselves are always left consistent.
-        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -76,7 +78,11 @@ impl GroupStateStorage for SharedStore {
         Ok(self.lock().groups.get(group_id).map(|g| g.state.clone()))
     }
 
-    fn epoch(&self, group_id: &[u8], epoch_id: u64) -> Result<Option<Zeroizing<Vec<u8>>>, Self::Error> {
+    fn epoch(
+        &self,
+        group_id: &[u8],
+        epoch_id: u64,
+    ) -> Result<Option<Zeroizing<Vec<u8>>>, Self::Error> {
         Ok(self.lock().groups.get(group_id).and_then(|g| {
             g.epochs
                 .iter()
