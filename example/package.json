@@ -15,7 +15,7 @@
     "start": "expo start --dev-client",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "build:ios": "xcodebuild ONLY_ACTIVE_ARCH=YES -workspace ios/MlsExample.xcworkspace -UseNewBuildSystem=YES -scheme MlsExample -configuration Debug -sdk iphonesimulator -derivedDataPath ios/build -quiet",
+    "build:ios": "xcodebuild ONLY_ACTIVE_ARCH=YES -workspace ios/MLSExample.xcworkspace -UseNewBuildSystem=YES -scheme MLSExample -configuration Debug -sdk iphonesimulator -derivedDataPath ios/build -quiet",
     "build:android": "cd android && ./gradlew assembleDebug -DtestBuildType=debug -Dorg.gradle.jvmargs=-Xmx4g"
   },
   "private": true,

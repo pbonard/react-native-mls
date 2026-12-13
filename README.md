@@ -44,7 +44,7 @@ eas build --profile development --platform all
 
 or build locally with `npx expo run:ios` / `npx expo run:android`.
 
-The plugin only raises the iOS deployment target to 15.1 and the Android `minSdkVersion` to 24 when your app is set lower. To require higher versions, pass options:
+The plugin never lowers a version. If your app explicitly sets an iOS deployment target below 15.1 or an Android `minSdkVersion` below 24, it raises them. Otherwise it leaves Expo's defaults alone, since they already meet these minimums. To require higher versions, pass options:
 
 ```json
 ["react-native-mls", { "ios": { "deploymentTarget": "16.0" }, "android": { "minSdkVersion": 26 } }]

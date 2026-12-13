@@ -40,10 +40,10 @@ async function run(config, props, { gradle = '', podfile = {} } = {}) {
 const prop = (gradle) => /^android\.minSdkVersion=(.*)$/m.exec(gradle)?.[1];
 
 describe('react-native-mls config plugin', () => {
-  it('sets the minimum Android SDK and iOS deployment target', async () => {
+  it('leaves unset values to the platform defaults', async () => {
     const { gradle, podfile } = await run({});
-    expect(prop(gradle)).toBe('24');
-    expect(podfile['ios.deploymentTarget']).toBe('15.1');
+    expect(prop(gradle)).toBeUndefined();
+    expect(podfile['ios.deploymentTarget']).toBeUndefined();
   });
 
   it('never lowers higher values set by the app', async () => {

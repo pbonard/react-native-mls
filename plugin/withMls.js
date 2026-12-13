@@ -48,14 +48,13 @@ function maxVersion(a, b) {
  */
 function withMls(config, props) {
   const options = props || {};
-  const minSdk = Math.max(
-    MIN_ANDROID_SDK,
-    Number((options.android && options.android.minSdkVersion) || 0)
-  );
-  const iosTarget = maxVersion(
-    options.ios && options.ios.deploymentTarget,
-    MIN_IOS_VERSION
-  );
+  // Minimums to enforce. Our own minimums only apply to values the app set
+  // explicitly: when a value is absent, React Native / Expo use their own
+  // default, which is already at least ours, and writing ours could lower it.
+  const requestedSdk = Number(options.android?.minSdkVersion) || undefined;
+  const requestedIos = options.ios?.deploymentTarget;
+  const minSdk = Math.max(MIN_ANDROID_SDK, requestedSdk || 0);
+  const iosTarget = maxVersion(requestedIos, MIN_IOS_VERSION);
 
   const newArch = [
     config.newArchEnabled,
@@ -75,17 +74,22 @@ function withMls(config, props) {
     const existing = cfg.modResults.find(
       (item) => item.type === 'property' && item.key === key
     );
-    if (!existing) {
+    if (existing) {
+      if (!(Number(existing.value) >= minSdk)) existing.value = String(minSdk);
+    } else if (requestedSdk) {
       cfg.modResults.push({ type: 'property', key, value: String(minSdk) });
-    } else if (!(Number(existing.value) >= minSdk)) {
-      existing.value = String(minSdk);
     }
     return cfg;
   });
 
   config = withPodfileProperties(config, (cfg) => {
     const key = 'ios.deploymentTarget';
-    cfg.modResults[key] = maxVersion(cfg.modResults[key], iosTarget);
+    const existing = cfg.modResults[key];
+    if (existing) {
+      cfg.modResults[key] = maxVersion(existing, iosTarget);
+    } else if (requestedIos) {
+      cfg.modResults[key] = iosTarget;
+    }
     return cfg;
   });
 
