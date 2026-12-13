@@ -76,12 +76,14 @@ const bobKeyPackage = bob.generateKeyPackage();
 // Alice creates a group and adds Bob.
 const group = alice.createGroup('chat-42');
 const { commit, welcome } = group.addMembers([bobKeyPackage]);
+// A commit that adds members always comes with a Welcome for them.
+if (!welcome) throw new Error('expected a Welcome for the new members');
 // Send `welcome` to Bob and `commit` to the existing members (none yet).
 // Once your server accepts the commit:
 group.mergePendingCommit();
 
 // Bob joins from the Welcome message.
-const bobGroup = bob.joinGroup(welcome!);
+const bobGroup = bob.joinGroup(welcome);
 
 // Encrypt and decrypt application messages.
 const ciphertext = bobGroup.encrypt('hello Alice');

@@ -9,10 +9,11 @@ function runDemo(): string[] {
 
   const group = alice.createGroup('demo');
   const { welcome } = group.addMembers([bob.generateKeyPackage()]);
+  if (!welcome) throw new Error('expected a Welcome for Bob');
   group.mergePendingCommit();
   log.push(`Alice created a group and added Bob (epoch ${group.epoch})`);
 
-  const bobGroup = bob.joinGroup(welcome!);
+  const bobGroup = bob.joinGroup(welcome);
   log.push(`Bob joined: ${bobGroup.members().length} members`);
 
   const ciphertext = bobGroup.encrypt('Hello from Bob!');
