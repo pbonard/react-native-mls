@@ -16,10 +16,13 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
-      - name: Install Rust Android targets and cargo-ndk
+      # bindgen-cli: aws-lc-sys has no pre-generated bindings for the 32-bit
+      # Android targets (armeabi-v7a, x86), so it generates them at build time.
+      - name: Install Rust Android targets, cargo-ndk and bindgen-cli
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
           cargo install cargo-ndk --locked
+          cargo install bindgen-cli --locked
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
@@ -34,6 +37,9 @@ jobs:
           export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_NDK_LATEST_HOME}"
           test -d "$ANDROID_NDK_HOME" || { echo "Android NDK not found" >&2; exit 1; }
           echo "Using NDK at $ANDROID_NDK_HOME"
+          # Lets bindgen find the Android C headers when it generates the
+          # aws-lc-sys bindings.
+          export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
           yarn ubrn build android --config ubrn.config.yaml --release
 
       - name: Upload Android binaries
