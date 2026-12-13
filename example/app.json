@@ -20,7 +20,14 @@
       "package": "io.github.reactnativemls.example"
     },
     "plugins": [
-      "../app.plugin.js"
+      [
+        "../app.plugin.js",
+        {
+          "android": {
+            "minSdkVersion": 29
+          }
+        }
+      ]
     ]
   }
 }

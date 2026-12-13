@@ -19,7 +19,7 @@ turboModule:
 
 android:
   # React Native 0.76+ and Expo SDK 52+ require API 24.
-  apiLevel: 24
+  apiLevel: 29
   # All four ABIs: Expo and React Native build every ABI in
   # reactNativeArchitectures by default, and CMake fails on a missing one.
   targets:
