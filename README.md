@@ -89,11 +89,11 @@ const alice = MlsClient.create('alice@example.com');
 const bob = MlsClient.create('bob@example.com');
 
 // Bob publishes key packages to your server, so others can add him.
-const bobKeyPackage = bob.generateKeyPackage();
+const { keyPackage } = bob.generateKeyPackage();
 
 // Alice creates a group and adds Bob.
-const group = alice.createGroup('chat-42');
-const { commit, welcome } = group.addMembers([bobKeyPackage]);
+const { group } = alice.createGroup('chat-42');
+const { commit, welcome } = group.addMembers([keyPackage]);
 // A commit that adds members always comes with a Welcome for them.
 if (!welcome) throw new Error('expected a Welcome for the new members');
 // Send `welcome` to Bob and `commit` to the existing members (none yet).
@@ -101,15 +101,17 @@ if (!welcome) throw new Error('expected a Welcome for the new members');
 group.mergePendingCommit();
 
 // Bob joins from the Welcome message.
-const bobGroup = bob.joinGroup(welcome);
+const { group: bobGroup } = bob.joinGroup(welcome);
 
 // Encrypt and decrypt application messages.
-const ciphertext = bobGroup.encrypt('hello Alice');
+const { ciphertext } = bobGroup.encrypt('hello Alice');
 const msg = group.processMessage(ciphertext);
 if (msg.type === 'application') {
   console.log(msg.text()); // "hello Alice"
 }
 ```
+
+Every operation that changes state also returns the new state (`groupState`, or `clientState` for key packages). See [Saving state](#saving-state): a real app saves it before acting on the result.
 
 ### Processing incoming messages
 
@@ -126,6 +128,7 @@ switch (result.type) {
   case 'proposal': // stored; takes effect with the next commit
     break;
 }
+// result.groupState: save it together with what you keep from the message.
 ```
 
 ### Commits and your delivery service
@@ -138,22 +141,46 @@ MLS needs the server to put commits in order: only one commit per epoch can win.
 
 ### Saving state
 
-All secret state (the signature key, unused key packages and every group) is exported as one byte array:
+Every operation changes the state, including encrypting and decrypting, because they advance key ratchets and delete used keys. **Save the new state after each operation, before acting on its result.** Every operation that changes state returns it:
+
+| Operation | Returns |
+| --- | --- |
+| `group.encrypt`, `processMessage`, `addMembers`, `removeMembers`, `update`, `mergePendingCommit`, `clearPendingCommit`, `proposeLeave` | `groupState` |
+| `client.createGroup` | `groupState` |
+| `client.joinGroup` | `groupState` and `clientState` (joining uses a key package) |
+| `client.generateKeyPackage(s)` | `clientState` (it holds the key packages' private parts) |
+
+Save each group separately, plus the client itself (signature key and unused key packages, without groups). Restore them once per app run:
 
 ```ts
-const state = client.exportState(); // Uint8Array, contains private keys
-// later, after an app restart:
-const client = MlsClient.restore(state);
+// After an operation, save only what changed:
+const { ciphertext, groupState } = group.encrypt('hello');
+await save(`group:${toHex(group.groupId)}`, groupState);
+send(ciphertext);
+
+// At app start:
+const client = MlsClient.restore(await load('client')); // the clientState
+for (const groupState of await loadAll('group:')) {
+  client.importGroup(groupState);
+}
 const group = client.loadGroup(groupId);
 ```
 
-Every operation changes the state, including encrypting and decrypting, because they advance key ratchets. **Save the state after each operation, before acting on its result.** For example, save before sending a message you just encrypted. Restoring an older state can reuse encryption keys.
+`client.exportState()` / `MlsClient.restore()` still save and restore everything (the client and every group) as one blob, which is simpler with few groups. Saving per group writes only the group that changed.
 
-The bytes contain private keys. Store them in the iOS Keychain or Android Keystore, or encrypt them with a key held there. The state grows with every group, so it is usually too large for the Keychain itself; the example below keeps only a small key there.
+The order matters if the app crashes in between:
+
+- **Sending:** encrypt → save `groupState` → send. If the state were saved after sending, a crash in between would make the next message reuse a key that was already used on the wire. Ideally write the ciphertext to an outbox in the same transaction as the state, then send from the outbox.
+- **Receiving:** `processMessage` → save the decrypted message and `groupState` together → acknowledge to your server. If the state were saved first, a crash before keeping the message would lose it: the new state has deleted its key, and the server can't help.
+- **Never** restore an older state, or the same state twice (on two devices, or as two clients in one app): both would reuse message keys. A device whose state is lost rejoins its groups; the server can't recover secrets.
+
+Within one client, every handle to a group shares one state: `client.loadGroup(id)` returns the same group object while one is alive, so loading a group twice is safe.
+
+The saved bytes contain private keys. Store them in the iOS Keychain or Android Keystore, or encrypt them with a key held there. Group state grows with the group, so it is usually too large for the Keychain itself; the example below keeps only a small key there.
 
 #### Example: Expo with `expo-secure-store` and `expo-sqlite/kv-store`
 
-A 256-bit AES key lives in `expo-secure-store` (Keychain / Keystore). The state is encrypted with it (AES-GCM from `expo-crypto`) and the ciphertext is stored in `expo-sqlite/kv-store`.
+A 256-bit AES key lives in `expo-secure-store` (Keychain / Keystore). Each state is encrypted with it (AES-GCM from `expo-crypto`) and stored in `expo-sqlite/kv-store`: the client under one key, each group under its own.
 
 ```bash
 npx expo install expo-secure-store expo-sqlite expo-crypto
@@ -170,12 +197,11 @@ import {
   aesDecryptAsync,
   aesEncryptAsync,
 } from 'expo-crypto';
-import { MlsClient, utf8Encode } from '@react-native-mls/react-native-mls';
+import { MlsClient, toHex, utf8Encode } from '@react-native-mls/react-native-mls';
 
 const KEY_NAME = 'mls-state-key'; // expo-secure-store: the AES key
-const STATE_NAME = 'mls-state'; // expo-sqlite/kv-store: the encrypted state
-// Binds the ciphertext to this entry, so it can't be swapped with another one.
-const AAD = utf8Encode(STATE_NAME);
+const CLIENT = 'mls-client'; // expo-sqlite/kv-store: the client state
+const GROUP = 'mls-group:'; // expo-sqlite/kv-store: one entry per group
 
 async function getKey(): Promise<AESEncryptionKey | null> {
   const stored = await SecureStore.getItemAsync(KEY_NAME);
@@ -194,33 +220,54 @@ async function getOrCreateKey(): Promise<AESEncryptionKey> {
   return key;
 }
 
-export async function saveState(client: MlsClient): Promise<void> {
-  const sealed = await aesEncryptAsync(client.exportState(), await getOrCreateKey(), {
-    additionalData: AAD,
+async function seal(name: string, state: Uint8Array): Promise<void> {
+  const sealed = await aesEncryptAsync(state, await getOrCreateKey(), {
+    // Binds the ciphertext to its entry, so entries can't be swapped.
+    additionalData: utf8Encode(name),
   });
-  await Storage.setItem(STATE_NAME, await sealed.combined('base64'));
+  await Storage.setItem(name, await sealed.combined('base64'));
 }
 
-export async function loadState(): Promise<MlsClient | null> {
-  const stored = await Storage.getItem(STATE_NAME);
-  const key = await getKey();
-  // No state yet, or the key is gone (e.g. the app data came from a backup
-  // on a new device): start a new client.
-  if (!stored || !key) return null;
-  const state = await aesDecryptAsync(AESSealedData.fromCombined(stored), key, {
-    additionalData: AAD,
+async function open(name: string, key: AESEncryptionKey): Promise<Uint8Array | null> {
+  const stored = await Storage.getItem(name);
+  if (!stored) return null;
+  return aesDecryptAsync(AESSealedData.fromCombined(stored), key, {
+    additionalData: utf8Encode(name),
   });
-  return MlsClient.restore(state);
+}
+
+export const saveClient = (clientState: Uint8Array) => seal(CLIENT, clientState);
+
+export const saveGroup = (groupId: Uint8Array, groupState: Uint8Array) =>
+  seal(GROUP + toHex(groupId), groupState);
+
+export async function loadClient(): Promise<MlsClient | null> {
+  const key = await getKey();
+  // No key (first run, or the app data came from a backup on a new device):
+  // start a new client.
+  if (!key) return null;
+  const clientState = await open(CLIENT, key);
+  if (!clientState) return null;
+  const client = MlsClient.restore(clientState);
+  for (const name of await Storage.getAllKeys()) {
+    if (!name.startsWith(GROUP)) continue;
+    const groupState = await open(name, key);
+    if (groupState) client.importGroup(groupState);
+  }
+  return client;
 }
 ```
 
 ```ts
-const client = (await loadState()) ?? MlsClient.create('alice@example.com');
-await saveState(client);
+let client = await loadClient();
+if (!client) {
+  client = MlsClient.create('alice@example.com');
+  await saveClient(client.exportClientState());
+}
 
 // After every operation, save before acting on the result:
-const ciphertext = group.encrypt('hello');
-await saveState(client);
+const { ciphertext, groupState } = group.encrypt('hello');
+await saveGroup(group.groupId, groupState);
 send(ciphertext);
 ```
 
@@ -231,7 +278,7 @@ send(ciphertext);
 Clients and groups live in native memory and are freed when JavaScript garbage-collects them, which can be much later. To free one as soon as you are done with it, call `dispose()`:
 
 ```ts
-group.dispose(); // frees this group handle; client.loadGroup(id) still works
+group.dispose(); // frees this handle; client.loadGroup(id) still works
 client.dispose(); // frees the client
 ```
 
@@ -292,7 +339,7 @@ The native module is a Turbo Module generated by [uniffi-bindgen-react-native](h
 
 ## Development
 
-You need Rust (via `rustup`) and Node with Yarn. To build for iOS you need Xcode. To build for Android you need the NDK and `cargo install cargo-ndk`. The Rust crate has a Cargo feature per crypto provider: `rustcrypto` (default) and `aws-lc`. Building the AWS-LC flavor for iOS also needs CMake and `cargo install bindgen-cli`, with `IPHONEOS_DEPLOYMENT_TARGET=15.1` set; see `.github/workflows/build-native.yml`.
+You need Rust (via `rustup`) and Node with Yarn. To build for iOS you need Xcode. To build for Android you need the NDK and `cargo install cargo-ndk`. After changing the Rust API, regenerate the bindings with `npx ubrn generate all --config ubrn.config.yaml <path to a host build of libreact_native_mls.a>`; it also rewrites `MlsNative.podspec`, so restore the crypto provider selection there (a plugin test checks for it). The Rust crate has a Cargo feature per crypto provider: `rustcrypto` (default) and `aws-lc`. Building the AWS-LC flavor for iOS also needs CMake and `cargo install bindgen-cli`, with `IPHONEOS_DEPLOYMENT_TARGET=15.1` set; see `.github/workflows/build-native.yml`.
 
 ```bash
 yarn                  # install

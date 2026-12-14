@@ -112,6 +112,8 @@ uint16_t uniffi_react_native_mls_fn_method_mlsclient_cipher_suite(
 int8_t uniffi_react_native_mls_fn_method_mlsclient_delete_group(
     /*handle*/ uint64_t ptr, RustBuffer group_id,
     RustCallStatus *uniffi_out_err);
+RustBuffer uniffi_react_native_mls_fn_method_mlsclient_export_client_state(
+    /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
 RustBuffer uniffi_react_native_mls_fn_method_mlsclient_export_state(
     /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
 RustBuffer uniffi_react_native_mls_fn_method_mlsclient_generate_key_package(
@@ -120,6 +122,9 @@ RustBuffer uniffi_react_native_mls_fn_method_mlsclient_group_ids(
     /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
 RustBuffer uniffi_react_native_mls_fn_method_mlsclient_identity(
     /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
+/*handle*/ uint64_t uniffi_react_native_mls_fn_method_mlsclient_import_group(
+    /*handle*/ uint64_t ptr, RustBuffer group_state,
+    RustCallStatus *uniffi_out_err);
 /*handle*/ uint64_t uniffi_react_native_mls_fn_method_mlsclient_join_group(
     /*handle*/ uint64_t ptr, RustBuffer welcome, RustBuffer ratchet_tree,
     RustCallStatus *uniffi_out_err);
@@ -137,7 +142,7 @@ void uniffi_react_native_mls_fn_free_mlsgroup(
 RustBuffer uniffi_react_native_mls_fn_method_mlsgroup_add_members(
     /*handle*/ uint64_t ptr, RustBuffer key_packages,
     RustCallStatus *uniffi_out_err);
-void uniffi_react_native_mls_fn_method_mlsgroup_clear_pending_commit(
+RustBuffer uniffi_react_native_mls_fn_method_mlsgroup_clear_pending_commit(
     /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
 RustBuffer uniffi_react_native_mls_fn_method_mlsgroup_commit(
     /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
@@ -153,13 +158,15 @@ RustBuffer uniffi_react_native_mls_fn_method_mlsgroup_export_ratchet_tree(
 RustBuffer uniffi_react_native_mls_fn_method_mlsgroup_export_secret(
     /*handle*/ uint64_t ptr, RustBuffer label, RustBuffer context,
     uint32_t length, RustCallStatus *uniffi_out_err);
+RustBuffer uniffi_react_native_mls_fn_method_mlsgroup_export_state(
+    /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
 RustBuffer uniffi_react_native_mls_fn_method_mlsgroup_group_id(
     /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
 int8_t uniffi_react_native_mls_fn_method_mlsgroup_has_pending_commit(
     /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
 RustBuffer uniffi_react_native_mls_fn_method_mlsgroup_members(
     /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
-uint64_t uniffi_react_native_mls_fn_method_mlsgroup_merge_pending_commit(
+RustBuffer uniffi_react_native_mls_fn_method_mlsgroup_merge_pending_commit(
     /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
 uint32_t uniffi_react_native_mls_fn_method_mlsgroup_own_index(
     /*handle*/ uint64_t ptr, RustCallStatus *uniffi_out_err);
@@ -302,11 +309,14 @@ uint16_t uniffi_react_native_mls_checksum_func_supported_cipher_suites();
 uint16_t uniffi_react_native_mls_checksum_method_mlsclient_cipher_suite();
 uint16_t uniffi_react_native_mls_checksum_method_mlsclient_create_group();
 uint16_t uniffi_react_native_mls_checksum_method_mlsclient_delete_group();
+uint16_t
+uniffi_react_native_mls_checksum_method_mlsclient_export_client_state();
 uint16_t uniffi_react_native_mls_checksum_method_mlsclient_export_state();
 uint16_t
 uniffi_react_native_mls_checksum_method_mlsclient_generate_key_package();
 uint16_t uniffi_react_native_mls_checksum_method_mlsclient_group_ids();
 uint16_t uniffi_react_native_mls_checksum_method_mlsclient_identity();
+uint16_t uniffi_react_native_mls_checksum_method_mlsclient_import_group();
 uint16_t uniffi_react_native_mls_checksum_method_mlsclient_join_group();
 uint16_t uniffi_react_native_mls_checksum_method_mlsclient_key_package_count();
 uint16_t uniffi_react_native_mls_checksum_method_mlsclient_load_group();
@@ -321,6 +331,7 @@ uint16_t uniffi_react_native_mls_checksum_method_mlsgroup_epoch();
 uint16_t uniffi_react_native_mls_checksum_method_mlsgroup_epoch_authenticator();
 uint16_t uniffi_react_native_mls_checksum_method_mlsgroup_export_ratchet_tree();
 uint16_t uniffi_react_native_mls_checksum_method_mlsgroup_export_secret();
+uint16_t uniffi_react_native_mls_checksum_method_mlsgroup_export_state();
 uint16_t uniffi_react_native_mls_checksum_method_mlsgroup_group_id();
 uint16_t uniffi_react_native_mls_checksum_method_mlsgroup_has_pending_commit();
 uint16_t uniffi_react_native_mls_checksum_method_mlsgroup_members();
@@ -1824,6 +1835,18 @@ NativeReactNativeMls::NativeReactNativeMls(
                 ->cpp_uniffi_react_native_mls_fn_method_mlsclient_delete_group(
                     rt, thisVal, args, count);
           });
+  props["ubrn_uniffi_react_native_mls_fn_method_mlsclient_export_client_"
+        "state"] = jsi::Function::createFromHostFunction(
+      rt,
+      jsi::PropNameID::forAscii(rt, "ubrn_uniffi_react_native_mls_fn_method_"
+                                    "mlsclient_export_client_state"),
+      1,
+      [this](jsi::Runtime &rt, const jsi::Value &thisVal,
+             const jsi::Value *args, size_t count) -> jsi::Value {
+        return this
+            ->cpp_uniffi_react_native_mls_fn_method_mlsclient_export_client_state(
+                rt, thisVal, args, count);
+      });
   props["ubrn_uniffi_react_native_mls_fn_method_mlsclient_export_state"] =
       jsi::Function::createFromHostFunction(
           rt,
@@ -1871,6 +1894,19 @@ NativeReactNativeMls::NativeReactNativeMls(
                  const jsi::Value *args, size_t count) -> jsi::Value {
             return this
                 ->cpp_uniffi_react_native_mls_fn_method_mlsclient_identity(
+                    rt, thisVal, args, count);
+          });
+  props["ubrn_uniffi_react_native_mls_fn_method_mlsclient_import_group"] =
+      jsi::Function::createFromHostFunction(
+          rt,
+          jsi::PropNameID::forAscii(
+              rt,
+              "ubrn_uniffi_react_native_mls_fn_method_mlsclient_import_group"),
+          2,
+          [this](jsi::Runtime &rt, const jsi::Value &thisVal,
+                 const jsi::Value *args, size_t count) -> jsi::Value {
+            return this
+                ->cpp_uniffi_react_native_mls_fn_method_mlsclient_import_group(
                     rt, thisVal, args, count);
           });
   props["ubrn_uniffi_react_native_mls_fn_method_mlsclient_join_group"] =
@@ -2038,6 +2074,19 @@ NativeReactNativeMls::NativeReactNativeMls(
                  const jsi::Value *args, size_t count) -> jsi::Value {
             return this
                 ->cpp_uniffi_react_native_mls_fn_method_mlsgroup_export_secret(
+                    rt, thisVal, args, count);
+          });
+  props["ubrn_uniffi_react_native_mls_fn_method_mlsgroup_export_state"] =
+      jsi::Function::createFromHostFunction(
+          rt,
+          jsi::PropNameID::forAscii(
+              rt,
+              "ubrn_uniffi_react_native_mls_fn_method_mlsgroup_export_state"),
+          1,
+          [this](jsi::Runtime &rt, const jsi::Value &thisVal,
+                 const jsi::Value *args, size_t count) -> jsi::Value {
+            return this
+                ->cpp_uniffi_react_native_mls_fn_method_mlsgroup_export_state(
                     rt, thisVal, args, count);
           });
   props["ubrn_uniffi_react_native_mls_fn_method_mlsgroup_group_id"] =
@@ -2244,6 +2293,18 @@ NativeReactNativeMls::NativeReactNativeMls(
                 ->cpp_uniffi_react_native_mls_checksum_method_mlsclient_delete_group(
                     rt, thisVal, args, count);
           });
+  props["ubrn_uniffi_react_native_mls_checksum_method_mlsclient_export_client_"
+        "state"] = jsi::Function::createFromHostFunction(
+      rt,
+      jsi::PropNameID::forAscii(rt, "ubrn_uniffi_react_native_mls_checksum_"
+                                    "method_mlsclient_export_client_state"),
+      0,
+      [this](jsi::Runtime &rt, const jsi::Value &thisVal,
+             const jsi::Value *args, size_t count) -> jsi::Value {
+        return this
+            ->cpp_uniffi_react_native_mls_checksum_method_mlsclient_export_client_state(
+                rt, thisVal, args, count);
+      });
   props["ubrn_uniffi_react_native_mls_checksum_method_mlsclient_export_state"] =
       jsi::Function::createFromHostFunction(
           rt,
@@ -2290,6 +2351,18 @@ NativeReactNativeMls::NativeReactNativeMls(
                  const jsi::Value *args, size_t count) -> jsi::Value {
             return this
                 ->cpp_uniffi_react_native_mls_checksum_method_mlsclient_identity(
+                    rt, thisVal, args, count);
+          });
+  props["ubrn_uniffi_react_native_mls_checksum_method_mlsclient_import_group"] =
+      jsi::Function::createFromHostFunction(
+          rt,
+          jsi::PropNameID::forAscii(rt, "ubrn_uniffi_react_native_mls_checksum_"
+                                        "method_mlsclient_import_group"),
+          0,
+          [this](jsi::Runtime &rt, const jsi::Value &thisVal,
+                 const jsi::Value *args, size_t count) -> jsi::Value {
+            return this
+                ->cpp_uniffi_react_native_mls_checksum_method_mlsclient_import_group(
                     rt, thisVal, args, count);
           });
   props["ubrn_uniffi_react_native_mls_checksum_method_mlsclient_join_group"] =
@@ -2437,6 +2510,18 @@ NativeReactNativeMls::NativeReactNativeMls(
                  const jsi::Value *args, size_t count) -> jsi::Value {
             return this
                 ->cpp_uniffi_react_native_mls_checksum_method_mlsgroup_export_secret(
+                    rt, thisVal, args, count);
+          });
+  props["ubrn_uniffi_react_native_mls_checksum_method_mlsgroup_export_state"] =
+      jsi::Function::createFromHostFunction(
+          rt,
+          jsi::PropNameID::forAscii(rt, "ubrn_uniffi_react_native_mls_checksum_"
+                                        "method_mlsgroup_export_state"),
+          0,
+          [this](jsi::Runtime &rt, const jsi::Value &thisVal,
+                 const jsi::Value *args, size_t count) -> jsi::Value {
+            return this
+                ->cpp_uniffi_react_native_mls_checksum_method_mlsgroup_export_state(
                     rt, thisVal, args, count);
           });
   props["ubrn_uniffi_react_native_mls_checksum_method_mlsgroup_group_id"] =
@@ -2916,6 +3001,22 @@ jsi::Value NativeReactNativeMls::
   return uniffi_jsi::Bridging<int8_t>::toJs(rt, callInvoker, value);
 }
 jsi::Value NativeReactNativeMls::
+    cpp_uniffi_react_native_mls_fn_method_mlsclient_export_client_state(
+        jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
+        size_t count) {
+  RustCallStatus status =
+      uniffi::react_native_mls::Bridging<RustCallStatus>::rustSuccess(rt);
+  auto value = uniffi_react_native_mls_fn_method_mlsclient_export_client_state(
+      uniffi_jsi::Bridging</*handle*/ uint64_t>::fromJs(rt, callInvoker,
+                                                        args[0]),
+      &status);
+  uniffi::react_native_mls::Bridging<RustCallStatus>::copyIntoJs(
+      rt, callInvoker, status, args[count - 1]);
+
+  return uniffi::react_native_mls::Bridging<RustBuffer>::toJs(rt, callInvoker,
+                                                              value);
+}
+jsi::Value NativeReactNativeMls::
     cpp_uniffi_react_native_mls_fn_method_mlsclient_export_state(
         jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
         size_t count) {
@@ -2978,6 +3079,24 @@ NativeReactNativeMls::cpp_uniffi_react_native_mls_fn_method_mlsclient_identity(
 
   return uniffi::react_native_mls::Bridging<RustBuffer>::toJs(rt, callInvoker,
                                                               value);
+}
+jsi::Value NativeReactNativeMls::
+    cpp_uniffi_react_native_mls_fn_method_mlsclient_import_group(
+        jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
+        size_t count) {
+  RustCallStatus status =
+      uniffi::react_native_mls::Bridging<RustCallStatus>::rustSuccess(rt);
+  auto value = uniffi_react_native_mls_fn_method_mlsclient_import_group(
+      uniffi_jsi::Bridging</*handle*/ uint64_t>::fromJs(rt, callInvoker,
+                                                        args[0]),
+      uniffi::react_native_mls::Bridging<RustBuffer>::fromJs(rt, callInvoker,
+                                                             args[1]),
+      &status);
+  uniffi::react_native_mls::Bridging<RustCallStatus>::copyIntoJs(
+      rt, callInvoker, status, args[count - 1]);
+
+  return uniffi_jsi::Bridging</*handle*/ uint64_t>::toJs(rt, callInvoker,
+                                                         value);
 }
 jsi::Value NativeReactNativeMls::
     cpp_uniffi_react_native_mls_fn_method_mlsclient_join_group(
@@ -3101,14 +3220,15 @@ jsi::Value NativeReactNativeMls::
         size_t count) {
   RustCallStatus status =
       uniffi::react_native_mls::Bridging<RustCallStatus>::rustSuccess(rt);
-  uniffi_react_native_mls_fn_method_mlsgroup_clear_pending_commit(
+  auto value = uniffi_react_native_mls_fn_method_mlsgroup_clear_pending_commit(
       uniffi_jsi::Bridging</*handle*/ uint64_t>::fromJs(rt, callInvoker,
                                                         args[0]),
       &status);
   uniffi::react_native_mls::Bridging<RustCallStatus>::copyIntoJs(
       rt, callInvoker, status, args[count - 1]);
 
-  return jsi::Value::undefined();
+  return uniffi::react_native_mls::Bridging<RustBuffer>::toJs(rt, callInvoker,
+                                                              value);
 }
 jsi::Value
 NativeReactNativeMls::cpp_uniffi_react_native_mls_fn_method_mlsgroup_commit(
@@ -3214,6 +3334,22 @@ jsi::Value NativeReactNativeMls::
   return uniffi::react_native_mls::Bridging<RustBuffer>::toJs(rt, callInvoker,
                                                               value);
 }
+jsi::Value NativeReactNativeMls::
+    cpp_uniffi_react_native_mls_fn_method_mlsgroup_export_state(
+        jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
+        size_t count) {
+  RustCallStatus status =
+      uniffi::react_native_mls::Bridging<RustCallStatus>::rustSuccess(rt);
+  auto value = uniffi_react_native_mls_fn_method_mlsgroup_export_state(
+      uniffi_jsi::Bridging</*handle*/ uint64_t>::fromJs(rt, callInvoker,
+                                                        args[0]),
+      &status);
+  uniffi::react_native_mls::Bridging<RustCallStatus>::copyIntoJs(
+      rt, callInvoker, status, args[count - 1]);
+
+  return uniffi::react_native_mls::Bridging<RustBuffer>::toJs(rt, callInvoker,
+                                                              value);
+}
 jsi::Value
 NativeReactNativeMls::cpp_uniffi_react_native_mls_fn_method_mlsgroup_group_id(
     jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
@@ -3274,7 +3410,8 @@ jsi::Value NativeReactNativeMls::
   uniffi::react_native_mls::Bridging<RustCallStatus>::copyIntoJs(
       rt, callInvoker, status, args[count - 1]);
 
-  return uniffi_jsi::Bridging<uint64_t>::toJs(rt, callInvoker, value);
+  return uniffi::react_native_mls::Bridging<RustBuffer>::toJs(rt, callInvoker,
+                                                              value);
 }
 jsi::Value
 NativeReactNativeMls::cpp_uniffi_react_native_mls_fn_method_mlsgroup_own_index(
@@ -3431,6 +3568,15 @@ jsi::Value NativeReactNativeMls::
   return uniffi_jsi::Bridging<uint16_t>::toJs(rt, callInvoker, value);
 }
 jsi::Value NativeReactNativeMls::
+    cpp_uniffi_react_native_mls_checksum_method_mlsclient_export_client_state(
+        jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
+        size_t count) {
+  auto value =
+      uniffi_react_native_mls_checksum_method_mlsclient_export_client_state();
+
+  return uniffi_jsi::Bridging<uint16_t>::toJs(rt, callInvoker, value);
+}
+jsi::Value NativeReactNativeMls::
     cpp_uniffi_react_native_mls_checksum_method_mlsclient_export_state(
         jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
         size_t count) {
@@ -3460,6 +3606,14 @@ jsi::Value NativeReactNativeMls::
         jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
         size_t count) {
   auto value = uniffi_react_native_mls_checksum_method_mlsclient_identity();
+
+  return uniffi_jsi::Bridging<uint16_t>::toJs(rt, callInvoker, value);
+}
+jsi::Value NativeReactNativeMls::
+    cpp_uniffi_react_native_mls_checksum_method_mlsclient_import_group(
+        jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
+        size_t count) {
+  auto value = uniffi_react_native_mls_checksum_method_mlsclient_import_group();
 
   return uniffi_jsi::Bridging<uint16_t>::toJs(rt, callInvoker, value);
 }
@@ -3561,6 +3715,14 @@ jsi::Value NativeReactNativeMls::
         jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
         size_t count) {
   auto value = uniffi_react_native_mls_checksum_method_mlsgroup_export_secret();
+
+  return uniffi_jsi::Bridging<uint16_t>::toJs(rt, callInvoker, value);
+}
+jsi::Value NativeReactNativeMls::
+    cpp_uniffi_react_native_mls_checksum_method_mlsgroup_export_state(
+        jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
+        size_t count) {
+  auto value = uniffi_react_native_mls_checksum_method_mlsgroup_export_state();
 
   return uniffi_jsi::Bridging<uint16_t>::toJs(rt, callInvoker, value);
 }

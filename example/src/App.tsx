@@ -12,24 +12,32 @@ function runDemo(): string[] {
   const alice = MlsClient.create('alice');
   const bob = MlsClient.create('bob');
 
-  const group = alice.createGroup('demo');
-  const { welcome } = group.addMembers([bob.generateKeyPackage()]);
+  // Every operation returns the new state to save (here: kept in memory).
+  const saved = new Map<string, Uint8Array>();
+
+  const { group } = alice.createGroup('demo');
+  const { keyPackage } = bob.generateKeyPackage();
+  const { welcome } = group.addMembers([keyPackage]);
   if (!welcome) throw new Error('expected a Welcome for Bob');
-  group.mergePendingCommit();
+  saved.set('alice/demo', group.mergePendingCommit().groupState);
   log.push(`Alice created a group and added Bob (epoch ${group.epoch})`);
 
-  const bobGroup = bob.joinGroup(welcome);
+  const { group: bobGroup } = bob.joinGroup(welcome);
   log.push(`Bob joined: ${bobGroup.members().length} members`);
 
-  const ciphertext = bobGroup.encrypt('Hello from Bob!');
+  const { ciphertext, groupState } = bobGroup.encrypt('Hello from Bob!');
+  saved.set('bob/demo', groupState);
   const msg = group.processMessage(ciphertext);
+  saved.set('alice/demo', msg.groupState);
   if (msg.type === 'application') {
     log.push(
       `Alice decrypted: "${msg.text()}" (${ciphertext.length} bytes on the wire)`
     );
   }
 
-  const restored = MlsClient.restore(alice.exportState());
+  // Restore Alice from her client state plus the saved group state.
+  const restored = MlsClient.restore(alice.exportClientState());
+  restored.importGroup(saved.get('alice/demo')!);
   log.push(
     `Alice restored from saved state: ${restored.groupIds().length} group(s)`
   );
