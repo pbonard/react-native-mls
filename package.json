@@ -1,5 +1,5 @@
 {
-  "name": "@react-native-mls/mls",
+  "name": "@react-native-mls/react-native-mls",
   "version": "0.1.0",
   "description": "MLS (RFC 9420) end-to-end encryption for React Native and Expo, powered by mls-rs",
   "main": "./lib/module/index.js",

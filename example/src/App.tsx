@@ -5,7 +5,7 @@ import {
   cryptoProvider,
   isAvailable,
   nativeVersion,
-} from '@react-native-mls/mls';
+} from '@react-native-mls/react-native-mls';
 
 function runDemo(): string[] {
   const log: string[] = [];

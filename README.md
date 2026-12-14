@@ -1,6 +1,6 @@
 # react-native-mls
 
-[![npm](https://img.shields.io/npm/v/@react-native-mls/mls)](https://www.npmjs.com/package/@react-native-mls/mls)
+[![npm](https://img.shields.io/npm/v/@react-native-mls/react-native-mls)](https://www.npmjs.com/package/@react-native-mls/react-native-mls)
 
 [Messaging Layer Security](https://www.rfc-editor.org/rfc/rfc9420) (MLS, RFC 9420) end-to-end encryption for React Native and Expo.
 
@@ -25,7 +25,7 @@
 ### Expo
 
 ```bash
-npx expo install @react-native-mls/mls expo-dev-client
+npx expo install @react-native-mls/react-native-mls expo-dev-client
 ```
 
 Add the plugin to `app.json` / `app.config.js`:
@@ -33,7 +33,7 @@ Add the plugin to `app.json` / `app.config.js`:
 ```json
 {
   "expo": {
-    "plugins": ["@react-native-mls/mls"]
+    "plugins": ["@react-native-mls/react-native-mls"]
   }
 }
 ```
@@ -49,7 +49,7 @@ or build locally with `npx expo run:ios` / `npx expo run:android`.
 The plugin never lowers a version. If your app explicitly sets an iOS deployment target below 15.1 or an Android `minSdkVersion` below 24, it raises them. Otherwise it leaves Expo's defaults alone, since they already meet these minimums. To require higher versions, pass options:
 
 ```json
-["@react-native-mls/mls", { "ios": { "deploymentTarget": "16.0" }, "android": { "minSdkVersion": 26 } }]
+["@react-native-mls/react-native-mls", { "ios": { "deploymentTarget": "16.0" }, "android": { "minSdkVersion": 26 } }]
 ```
 
 #### Crypto provider
@@ -57,7 +57,7 @@ The plugin never lowers a version. If your app explicitly sets an iOS deployment
 By default the cryptography comes from the pure-Rust [RustCrypto](https://github.com/RustCrypto) crates on every platform. On iOS you can use [AWS-LC](https://github.com/aws/aws-lc) instead, which is faster (especially for the P-256, P-384 and P-521 suites) and adds the P-521 cipher suite:
 
 ```json
-["@react-native-mls/mls", { "ios": { "cryptoProvider": "aws-lc" } }]
+["@react-native-mls/react-native-mls", { "ios": { "cryptoProvider": "aws-lc" } }]
 ```
 
 Android always uses RustCrypto: AWS-LC crashes on x86_64 Android, a target aws-lc-rs does not test. Both providers speak the same MLS wire format, so an iOS app using AWS-LC and an Android app using RustCrypto can share groups. A client's saved state (`exportState()`) should be restored by a build with the same provider. `cryptoProvider()` returns the provider the app was built with.
@@ -67,7 +67,7 @@ Android always uses RustCrypto: AWS-LC crashes on x86_64 Android, a target aws-l
 ### Bare React Native
 
 ```bash
-npm install @react-native-mls/mls
+npm install @react-native-mls/react-native-mls
 cd ios && pod install
 ```
 
@@ -82,7 +82,7 @@ or add `"react-native-mls.cryptoProvider": "aws-lc"` to `ios/Podfile.properties.
 ## Usage
 
 ```ts
-import { MlsClient } from '@react-native-mls/mls';
+import { MlsClient } from '@react-native-mls/react-native-mls';
 
 // Each device has its own client. The identity is what other members see.
 const alice = MlsClient.create('alice@example.com');
@@ -194,7 +194,7 @@ Cipher suites (pass `{ cipherSuite }` to `MlsClient.create`):
 Failed operations throw `MlsError`, with a `code` of `INVALID_INPUT`, `UNSUPPORTED_CIPHER_SUITE`, `GROUP_NOT_FOUND`, `INVALID_STATE` or `PROTOCOL`:
 
 ```ts
-import { MlsError } from '@react-native-mls/mls';
+import { MlsError } from '@react-native-mls/react-native-mls';
 
 try {
   client.loadGroup(id);

@@ -3020,9 +3020,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@react-native-mls/mls@workspace:.":
+"@react-native-mls/react-native-mls@workspace:.":
   version: 0.0.0-use.local
-  resolution: "@react-native-mls/mls@workspace:."
+  resolution: "@react-native-mls/react-native-mls@workspace:."
   dependencies:
     "@eslint/compat": "npm:^2.1.1"
     "@eslint/eslintrc": "npm:^3.3.7"
