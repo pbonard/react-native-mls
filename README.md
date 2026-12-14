@@ -233,4 +233,8 @@ Releases are built by `.github/workflows/release.yml`: pushing a `v*` tag builds
 
 ## License
 
-Apache-2.0. Made with [create-react-native-library](https://github.com/callstack/react-native-builder-bob) and [uniffi-bindgen-react-native](https://github.com/jhugman/uniffi-bindgen-react-native).
+Apache-2.0. See [LICENSE](LICENSE).
+
+## Acknowledgements
+
+Built on [mls-rs](https://github.com/awslabs/mls-rs), and scaffolded with [create-react-native-library](https://github.com/callstack/react-native-builder-bob) and [uniffi-bindgen-react-native](https://github.com/jhugman/uniffi-bindgen-react-native).

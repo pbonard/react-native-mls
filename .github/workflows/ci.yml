@@ -3,9 +3,19 @@ on:
   push:
     branches:
       - main
+    # Documentation-only changes don't need the build and test pipeline.
+    paths-ignore:
+      - '**/*.md'
+      - 'LICENSE'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches:
       - main
+    # Documentation-only changes don't need the build and test pipeline.
+    paths-ignore:
+      - '**/*.md'
+      - 'LICENSE'
+      - '.github/ISSUE_TEMPLATE/**'
   merge_group:
     types:
       - checks_requested
