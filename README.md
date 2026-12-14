@@ -149,7 +149,82 @@ const group = client.loadGroup(groupId);
 
 Every operation changes the state, including encrypting and decrypting, because they advance key ratchets. **Save the state after each operation, before acting on its result.** For example, save before sending a message you just encrypted. Restoring an older state can reuse encryption keys.
 
-The bytes contain private keys. Store them in the iOS Keychain or Android Keystore, or encrypt them with a key held there (for example `expo-secure-store` with an encrypted MMKV or SQLite database).
+The bytes contain private keys. Store them in the iOS Keychain or Android Keystore, or encrypt them with a key held there. The state grows with every group, so it is usually too large for the Keychain itself; the example below keeps only a small key there.
+
+#### Example: Expo with `expo-secure-store` and `expo-sqlite/kv-store`
+
+A 256-bit AES key lives in `expo-secure-store` (Keychain / Keystore). The state is encrypted with it (AES-GCM from `expo-crypto`) and the ciphertext is stored in `expo-sqlite/kv-store`.
+
+```bash
+npx expo install expo-secure-store expo-sqlite expo-crypto
+```
+
+Use `expo-crypto` 58.0.9 or later: earlier versions have Android bugs in AES-GCM (`AESSealedData.fromCombined()` with base64 input, and decryption returning extra bytes).
+
+```ts
+import * as SecureStore from 'expo-secure-store';
+import Storage from 'expo-sqlite/kv-store';
+import {
+  AESEncryptionKey,
+  AESSealedData,
+  aesDecryptAsync,
+  aesEncryptAsync,
+} from 'expo-crypto';
+import { MlsClient, utf8Encode } from '@react-native-mls/react-native-mls';
+
+const KEY_NAME = 'mls-state-key'; // expo-secure-store: the AES key
+const STATE_NAME = 'mls-state'; // expo-sqlite/kv-store: the encrypted state
+// Binds the ciphertext to this entry, so it can't be swapped with another one.
+const AAD = utf8Encode(STATE_NAME);
+
+async function getKey(): Promise<AESEncryptionKey | null> {
+  const stored = await SecureStore.getItemAsync(KEY_NAME);
+  return stored ? AESEncryptionKey.import(stored, 'base64') : null;
+}
+
+async function getOrCreateKey(): Promise<AESEncryptionKey> {
+  const existing = await getKey();
+  if (existing) return existing;
+  const key = await AESEncryptionKey.generate();
+  await SecureStore.setItemAsync(KEY_NAME, await key.encoded('base64'), {
+    // Not synced to other devices or restored from backups: MLS state must
+    // never run on two devices or be rolled back.
+    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  });
+  return key;
+}
+
+export async function saveState(client: MlsClient): Promise<void> {
+  const sealed = await aesEncryptAsync(client.exportState(), await getOrCreateKey(), {
+    additionalData: AAD,
+  });
+  await Storage.setItem(STATE_NAME, await sealed.combined('base64'));
+}
+
+export async function loadState(): Promise<MlsClient | null> {
+  const stored = await Storage.getItem(STATE_NAME);
+  const key = await getKey();
+  // No state yet, or the key is gone (e.g. the app data came from a backup
+  // on a new device): start a new client.
+  if (!stored || !key) return null;
+  const state = await aesDecryptAsync(AESSealedData.fromCombined(stored), key, {
+    additionalData: AAD,
+  });
+  return MlsClient.restore(state);
+}
+```
+
+```ts
+const client = (await loadState()) ?? MlsClient.create('alice@example.com');
+await saveState(client);
+
+// After every operation, save before acting on the result:
+const ciphertext = group.encrypt('hello');
+await saveState(client);
+send(ciphertext);
+```
+
+`WHEN_UNLOCKED_THIS_DEVICE_ONLY` makes the key unreadable while the device is locked. If your app decrypts messages in the background (for example from a push notification), use `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY` instead.
 
 ### Freeing native memory
 
