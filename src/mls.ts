@@ -14,8 +14,6 @@ export const CipherSuite = {
   MLS_128_DHKEMP256_AES128GCM_SHA256_P256: 2,
   /** X25519, ChaCha20-Poly1305, SHA-256, Ed25519. */
   MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519: 3,
-  /** P-521, AES-256-GCM, SHA-512, ECDSA P-521. Only with AWS-LC (iOS, `cryptoProvider: 'aws-lc'`). */
-  MLS_256_DHKEMP521_AES256GCM_SHA512_P521: 5,
   /** P-384, AES-256-GCM, SHA-384, ECDSA P-384. */
   MLS_256_DHKEMP384_AES256GCM_SHA384_P384: 7,
 } as const;
@@ -136,18 +134,6 @@ export function supportedCipherSuites(): number[] {
 /** Version of the native Rust library. */
 export function nativeVersion(): string {
   return getBindings().nativeVersion();
-}
-
-/** The crypto provider the native library was built with. */
-export type CryptoProvider = 'rustcrypto' | 'aws-lc';
-
-/**
- * The crypto provider the native library was built with: `'aws-lc'` on iOS
- * when the app opts in with `cryptoProvider: 'aws-lc'`, otherwise
- * `'rustcrypto'`.
- */
-export function cryptoProvider(): CryptoProvider {
-  return getBindings().cryptoProvider() as CryptoProvider;
 }
 
 function member(m: NativeMember): Member {

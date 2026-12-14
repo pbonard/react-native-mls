@@ -1,8 +1,7 @@
 //! UniFFI surface of `react-native-mls`.
 //!
 //! A thin, stable wrapper over [mls-rs](https://github.com/awslabs/mls-rs)
-//! with a crypto provider chosen at build time: RustCrypto (the default) or
-//! AWS-LC (the `aws-lc` feature). Everything crosses the FFI as
+//! with the pure-Rust RustCrypto provider. Everything crosses the FFI as
 //! bytes (TLS-serialized MLS messages), so the JavaScript side never depends
 //! on mls-rs types, and the security of the protocol comes from mls-rs.
 
@@ -31,22 +30,8 @@ use storage::{SharedStore, Store};
 
 uniffi::setup_scaffolding!();
 
-#[cfg(all(feature = "rustcrypto", feature = "aws-lc"))]
-compile_error!("enable only one crypto provider: `rustcrypto` or `aws-lc`");
-#[cfg(not(any(feature = "rustcrypto", feature = "aws-lc")))]
-compile_error!("enable a crypto provider: `rustcrypto` or `aws-lc`");
-
-/// The crypto provider this build uses.
-#[cfg(feature = "aws-lc")]
-type Provider = mls_rs_crypto_awslc::AwsLcCryptoProvider;
-#[cfg(not(feature = "aws-lc"))]
+/// The crypto provider: RustCrypto.
 type Provider = mls_rs_crypto_rustcrypto::RustCryptoProvider;
-
-/// Name of the crypto provider this build uses.
-#[cfg(feature = "aws-lc")]
-const CRYPTO_PROVIDER: &str = "aws-lc";
-#[cfg(not(feature = "aws-lc"))]
-const CRYPTO_PROVIDER: &str = "rustcrypto";
 
 type Config = IntoConfigOutput<
     WithMlsRules<
@@ -69,8 +54,6 @@ pub mod cipher_suites {
     pub const P256_AES128: u16 = 2;
     /// MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519
     pub const CURVE25519_CHACHA: u16 = 3;
-    /// MLS_256_DHKEMP521_AES256GCM_SHA512_P521
-    pub const P521_AES256: u16 = 5;
     /// MLS_256_DHKEMP384_AES256GCM_SHA384_P384
     pub const P384_AES256: u16 = 7;
 }
@@ -83,12 +66,6 @@ pub fn supported_cipher_suites() -> Vec<u16> {
         .into_iter()
         .map(u16::from)
         .collect()
-}
-
-/// The crypto provider this native library was built with: "rustcrypto" or "aws-lc".
-#[uniffi::export]
-pub fn crypto_provider() -> String {
-    CRYPTO_PROVIDER.to_string()
 }
 
 /// Version of this native library.

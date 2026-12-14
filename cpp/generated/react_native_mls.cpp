@@ -179,8 +179,6 @@ RustBuffer uniffi_react_native_mls_fn_method_mlsgroup_remove_members(
     /*handle*/ uint64_t ptr, RustBuffer indexes,
     RustCallStatus *uniffi_out_err);
 RustBuffer
-uniffi_react_native_mls_fn_func_crypto_provider(RustCallStatus *uniffi_out_err);
-RustBuffer
 uniffi_react_native_mls_fn_func_native_version(RustCallStatus *uniffi_out_err);
 RustBuffer uniffi_react_native_mls_fn_func_supported_cipher_suites(
     RustCallStatus *uniffi_out_err);
@@ -303,7 +301,6 @@ void ffi_react_native_mls_rust_future_free_void(
     /*handle*/ uint64_t handle);
 void ffi_react_native_mls_rust_future_complete_void(
     /*handle*/ uint64_t handle, RustCallStatus *uniffi_out_err);
-uint16_t uniffi_react_native_mls_checksum_func_crypto_provider();
 uint16_t uniffi_react_native_mls_checksum_func_native_version();
 uint16_t uniffi_react_native_mls_checksum_func_supported_cipher_suites();
 uint16_t uniffi_react_native_mls_checksum_method_mlsclient_cipher_suite();
@@ -2186,17 +2183,6 @@ NativeReactNativeMls::NativeReactNativeMls(
                 ->cpp_uniffi_react_native_mls_fn_method_mlsgroup_remove_members(
                     rt, thisVal, args, count);
           });
-  props["ubrn_uniffi_react_native_mls_fn_func_crypto_provider"] =
-      jsi::Function::createFromHostFunction(
-          rt,
-          jsi::PropNameID::forAscii(
-              rt, "ubrn_uniffi_react_native_mls_fn_func_crypto_provider"),
-          0,
-          [this](jsi::Runtime &rt, const jsi::Value &thisVal,
-                 const jsi::Value *args, size_t count) -> jsi::Value {
-            return this->cpp_uniffi_react_native_mls_fn_func_crypto_provider(
-                rt, thisVal, args, count);
-          });
   props["ubrn_uniffi_react_native_mls_fn_func_native_version"] =
       jsi::Function::createFromHostFunction(
           rt,
@@ -2219,18 +2205,6 @@ NativeReactNativeMls::NativeReactNativeMls(
                  const jsi::Value *args, size_t count) -> jsi::Value {
             return this
                 ->cpp_uniffi_react_native_mls_fn_func_supported_cipher_suites(
-                    rt, thisVal, args, count);
-          });
-  props["ubrn_uniffi_react_native_mls_checksum_func_crypto_provider"] =
-      jsi::Function::createFromHostFunction(
-          rt,
-          jsi::PropNameID::forAscii(
-              rt, "ubrn_uniffi_react_native_mls_checksum_func_crypto_provider"),
-          0,
-          [this](jsi::Runtime &rt, const jsi::Value &thisVal,
-                 const jsi::Value *args, size_t count) -> jsi::Value {
-            return this
-                ->cpp_uniffi_react_native_mls_checksum_func_crypto_provider(
                     rt, thisVal, args, count);
           });
   props["ubrn_uniffi_react_native_mls_checksum_func_native_version"] =
@@ -3481,19 +3455,6 @@ jsi::Value NativeReactNativeMls::
                                                               value);
 }
 jsi::Value
-NativeReactNativeMls::cpp_uniffi_react_native_mls_fn_func_crypto_provider(
-    jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
-    size_t count) {
-  RustCallStatus status =
-      uniffi::react_native_mls::Bridging<RustCallStatus>::rustSuccess(rt);
-  auto value = uniffi_react_native_mls_fn_func_crypto_provider(&status);
-  uniffi::react_native_mls::Bridging<RustCallStatus>::copyIntoJs(
-      rt, callInvoker, status, args[count - 1]);
-
-  return uniffi::react_native_mls::Bridging<RustBuffer>::toJs(rt, callInvoker,
-                                                              value);
-}
-jsi::Value
 NativeReactNativeMls::cpp_uniffi_react_native_mls_fn_func_native_version(
     jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
     size_t count) {
@@ -3518,14 +3479,6 @@ jsi::Value NativeReactNativeMls::
 
   return uniffi::react_native_mls::Bridging<RustBuffer>::toJs(rt, callInvoker,
                                                               value);
-}
-jsi::Value
-NativeReactNativeMls::cpp_uniffi_react_native_mls_checksum_func_crypto_provider(
-    jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
-    size_t count) {
-  auto value = uniffi_react_native_mls_checksum_func_crypto_provider();
-
-  return uniffi_jsi::Bridging<uint16_t>::toJs(rt, callInvoker, value);
 }
 jsi::Value
 NativeReactNativeMls::cpp_uniffi_react_native_mls_checksum_func_native_version(

@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import {
   MlsClient,
-  cryptoProvider,
   isAvailable,
   nativeVersion,
 } from '@react-native-mls/react-native-mls';
@@ -49,10 +48,7 @@ export default function App() {
     if (!isAvailable())
       return ['Native module not available: use a development build.'];
     try {
-      return [
-        `react-native-mls native ${nativeVersion()} (${cryptoProvider()})`,
-        ...runDemo(),
-      ];
+      return [`react-native-mls native ${nativeVersion()}`, ...runDemo()];
     } catch (e) {
       return [`Error: ${String(e)}`];
     }
