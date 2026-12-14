@@ -11,11 +11,6 @@
 - **Per-group state.** `group.exportState()` saves one group; `client.exportClientState()` saves the client without its groups (signature key, settings, unused key packages); `client.importGroup(groupState)` restores a group after `MlsClient.restore(clientState)`. `exportState()` / `restore()` still save and restore everything at once.
 - **Every operation that changes state returns the new state**, so it is easy to save before acting on the result.
 
-### Removed
-
-- **The AWS-LC crypto provider** (`ios.cryptoProvider: "aws-lc"`, added in 0.1.0). RustCrypto is used on every platform. AWS-LC crashed on x86_64 Android and made the native builds slower and more complex. An app config that still sets `cryptoProvider` builds with a warning, and the plugin removes the Podfile property 0.1.0 wrote. The P-521 cipher suite (5), which only AWS-LC supported, is no longer listed.
-- **`cryptoProvider()`**: it would always return `'rustcrypto'`.
-
 ### Breaking changes
 
 | 0.1.0 | 0.2.0 |
@@ -31,7 +26,7 @@
 | `group.mergePendingCommit(): number` | `{ epoch, groupState }` |
 | `group.clearPendingCommit(): void` | `{ groupState }` |
 
-States saved by 0.1.0 with `exportState()` restore unchanged, except iOS states saved with AWS-LC: the signature key format may differ between providers, so such clients may need to be created again.
+States saved by 0.1.0 with `exportState()` restore unchanged.
 
 ## 0.1.0
 
