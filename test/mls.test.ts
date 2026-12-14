@@ -32,25 +32,27 @@ describe('react-native-mls (against the real Rust library)', () => {
     const bob = MlsClient.create('bob');
     const carol = MlsClient.create('carol');
 
-    const group = alice.createGroup('team-chat');
+    const { group } = alice.createGroup('team-chat');
     expect(group.epoch).toBe(0);
 
     const { welcome, commit } = group.addMembers([
-      bob.generateKeyPackage(),
-      carol.generateKeyPackage(),
+      bob.generateKeyPackage().keyPackage,
+      carol.generateKeyPackage().keyPackage,
     ]);
     expect(commit).toBeInstanceOf(Uint8Array);
     expect(group.hasPendingCommit).toBe(true);
-    expect(group.mergePendingCommit()).toBe(1);
+    expect(group.mergePendingCommit().epoch).toBe(1);
 
-    const bobGroup = bob.joinGroup(welcome!);
-    const carolGroup = carol.joinGroup(welcome!);
+    const { group: bobGroup } = bob.joinGroup(welcome!);
+    const { group: carolGroup } = carol.joinGroup(welcome!);
     expect(
       bobGroup.members().map((m) => new TextDecoder().decode(m.identity))
     ).toEqual(['alice', 'bob', 'carol']);
     expect(toHex(bobGroup.groupId)).toBe(toHex(utf8Encode('team-chat')));
 
-    const ct = bobGroup.encrypt('héllo 👋', { authenticatedData: 'meta' });
+    const { ciphertext: ct } = bobGroup.encrypt('héllo 👋', {
+      authenticatedData: 'meta',
+    });
     const received = app(group.processMessage(ct));
     expect(received.text()).toBe('héllo 👋');
     expect(new TextDecoder().decode(received.sender.identity)).toBe('bob');
@@ -66,7 +68,7 @@ describe('react-native-mls (against the real Rust library)', () => {
 
     const removal = group.removeMembersByIdentity(['carol']);
     group.mergePendingCommit();
-    expect(bobGroup.processMessage(removal.commit)).toEqual({
+    expect(bobGroup.processMessage(removal.commit)).toMatchObject({
       type: 'commit',
       committerIndex: 0,
       epoch: 2,
@@ -89,8 +91,8 @@ describe('react-native-mls (against the real Rust library)', () => {
         CipherSuite.MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519,
     });
     bob.generateKeyPackages(2);
-    const group = alice.createGroup();
-    const { welcome } = group.addMembers([bob.generateKeyPackage()]);
+    const { group } = alice.createGroup();
+    const { welcome } = group.addMembers([bob.generateKeyPackage().keyPackage]);
     group.mergePendingCommit();
     bob.joinGroup(welcome!);
     expect(bob.keyPackageCount).toBe(2);
@@ -106,9 +108,9 @@ describe('react-native-mls (against the real Rust library)', () => {
     const [groupId] = alice2.groupIds();
     const g1 = alice2.loadGroup(groupId!);
     const g2 = bob2.loadGroup(groupId!);
-    expect(app(g2.processMessage(g1.encrypt('after restore'))).text()).toBe(
-      'after restore'
-    );
+    expect(
+      app(g2.processMessage(g1.encrypt('after restore').ciphertext)).text()
+    ).toBe('after restore');
 
     const upd = g2.update();
     g2.mergePendingCommit();
@@ -133,7 +135,7 @@ describe('react-native-mls (against the real Rust library)', () => {
     } catch (e) {
       expect(MlsError.is(e, 'GROUP_NOT_FOUND')).toBe(true);
     }
-    const group = alice.createGroup();
+    const { group } = alice.createGroup();
     expect(() => group.processMessage(new Uint8Array([9, 9]))).toThrow(
       expect.objectContaining({ code: 'INVALID_INPUT' })
     );
@@ -142,7 +144,7 @@ describe('react-native-mls (against the real Rust library)', () => {
 
   it('disposes native objects', () => {
     const alice = MlsClient.create('alice');
-    const group = alice.createGroup('disposable');
+    const { group } = alice.createGroup('disposable');
     const groupId = group.groupId;
 
     group.dispose();
@@ -163,12 +165,78 @@ describe('react-native-mls (against the real Rust library)', () => {
   it('supports an out-of-band ratchet tree', () => {
     const alice = MlsClient.create('alice', { useRatchetTreeExtension: false });
     const bob = MlsClient.create('bob');
-    const group = alice.createGroup();
+    const { group } = alice.createGroup();
     const { welcome, ratchetTree } = group.addMembers([
-      bob.generateKeyPackage(),
+      bob.generateKeyPackage().keyPackage,
     ]);
     group.mergePendingCommit();
     expect(ratchetTree).toBeDefined();
-    expect(bob.joinGroup(welcome!, { ratchetTree }).members()).toHaveLength(2);
+    expect(
+      bob.joinGroup(welcome!, { ratchetTree }).group.members()
+    ).toHaveLength(2);
+  });
+  it('shares one state between every handle to a group', () => {
+    const { alice, group, bobGroup } = pair();
+    const again = alice.loadGroup(group.groupId);
+    // Two handles must not reuse a message key: Bob decrypts both.
+    const first = group.encrypt('first').ciphertext;
+    const second = again.encrypt('second').ciphertext;
+    expect(app(bobGroup.processMessage(first)).text()).toBe('first');
+    expect(app(bobGroup.processMessage(second)).text()).toBe('second');
+  });
+
+  it('returns the new state from every operation', () => {
+    const { group, bobGroup } = pair();
+    const sent = group.encrypt('hi');
+    expect(toHex(sent.groupState)).toBe(toHex(group.exportState()));
+    const received = bobGroup.processMessage(sent.ciphertext);
+    expect(toHex(received.groupState)).toBe(toHex(bobGroup.exportState()));
+    expect(app(received).text()).toBe('hi');
+    const update = group.update();
+    expect(toHex(update.groupState)).toBe(toHex(group.exportState()));
+    const merged = group.mergePendingCommit();
+    expect(merged.epoch).toBe(2);
+    expect(toHex(merged.groupState)).toBe(toHex(group.exportState()));
+  });
+
+  it('saves and restores each group separately', () => {
+    const { alice, group, bobGroup } = pair();
+    const saved = {
+      client: alice.exportClientState(),
+      group: group.encrypt('one').groupState,
+    };
+    expect(MlsClient.restore(saved.client).groupIds()).toHaveLength(0);
+
+    const alice2 = MlsClient.restore(saved.client);
+    const restored = alice2.importGroup(saved.group);
+    expect(toHex(restored.groupId)).toBe(toHex(group.groupId));
+    expect(
+      app(bobGroup.processMessage(restored.encrypt('two').ciphertext)).text()
+    ).toBe('two');
+
+    // A group can be imported once, and only into its own client.
+    expect(() => alice2.importGroup(saved.group)).toThrow(
+      expect.objectContaining({ code: 'INVALID_STATE' })
+    );
+    expect(() => MlsClient.create('eve').importGroup(saved.group)).toThrow(
+      expect.objectContaining({ code: 'INVALID_STATE' })
+    );
+  });
+
+  it('returns the client state with new key packages', () => {
+    const bob = MlsClient.create('bob');
+    const { keyPackages, clientState } = bob.generateKeyPackages(3);
+    expect(keyPackages).toHaveLength(3);
+    expect(MlsClient.restore(clientState).keyPackageCount).toBe(3);
   });
 });
+
+function pair() {
+  const alice = MlsClient.create('alice');
+  const bob = MlsClient.create('bob');
+  const { group } = alice.createGroup();
+  const { welcome } = group.addMembers([bob.generateKeyPackage().keyPackage]);
+  group.mergePendingCommit();
+  const { group: bobGroup } = bob.joinGroup(welcome!);
+  return { alice, bob, group, bobGroup };
+}

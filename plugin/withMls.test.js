@@ -90,6 +90,21 @@ describe('react-native-mls config plugin', () => {
     expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBe('rustcrypto');
   });
 
+  it('is matched by the podspec', () => {
+    // `ubrn generate` rewrites MlsNative.podspec without the provider
+    // selection; this fails if a regeneration drops it.
+    const podspec = fs.readFileSync(
+      path.join(__dirname, '..', 'MlsNative.podspec'),
+      'utf8'
+    );
+    expect(podspec).toContain(withMls.CRYPTO_PROVIDER_KEY);
+    expect(podspec).toContain('REACT_NATIVE_MLS_CRYPTO_PROVIDER');
+    expect(podspec).toContain('ReactNativeMlsFrameworkAwsLc');
+    expect(podspec).toContain(
+      's.vendored_frameworks = "build/#{mls_framework_name}.xcframework"'
+    );
+  });
+
   it('rejects an unknown crypto provider', async () => {
     await expect(
       run({}, { ios: { cryptoProvider: 'openssl' } })

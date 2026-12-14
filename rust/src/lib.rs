@@ -6,7 +6,8 @@
 //! bytes (TLS-serialized MLS messages), so the JavaScript side never depends
 //! on mls-rs types, and the security of the protocol comes from mls-rs.
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use mls_rs::client_builder::{
@@ -146,6 +147,53 @@ pub struct CommitBundle {
     /// The ratchet tree, present when the ratchet tree extension is disabled
     /// and new members need it to join.
     pub ratchet_tree: Option<Vec<u8>>,
+    /// The group's state after creating the commit (it is pending until
+    /// merged). Save it before sending the commit.
+    pub group_state: Vec<u8>,
+}
+
+/// An encrypted application message and the group state that produced it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct EncryptOutput {
+    /// The message to send to the group.
+    pub ciphertext: Vec<u8>,
+    /// The group's new state. Save it before sending `ciphertext`.
+    pub group_state: Vec<u8>,
+}
+
+/// A processed incoming message and the group's new state.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ProcessOutput {
+    pub message: ProcessedMessage,
+    /// The group's new state. Save it together with what you keep from
+    /// `message` (e.g. the decrypted text).
+    pub group_state: Vec<u8>,
+}
+
+/// A proposal and the group's new state.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ProposalOutput {
+    /// The proposal, to be sent to the group.
+    pub proposal: Vec<u8>,
+    pub group_state: Vec<u8>,
+}
+
+/// The result of merging this client's pending commit.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MergeOutput {
+    /// The group's new epoch.
+    pub epoch: u64,
+    pub group_state: Vec<u8>,
+}
+
+/// A new key package and the client's new state (it holds the private part
+/// of the key package).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct KeyPackageOutput {
+    /// The key package, serialized as an MLS message.
+    pub key_package: Vec<u8>,
+    /// The client's state without groups (see `export_client_state`).
+    pub client_state: Vec<u8>,
 }
 
 /// What a processed incoming message turned out to be.
@@ -199,6 +247,10 @@ pub struct MlsClient {
     store: SharedStore,
     secrets: ClientSecrets,
     settings: Settings,
+    /// The group objects currently alive, by group id. Every handle to a
+    /// group must share one object: two independent copies would advance
+    /// their key ratchets separately and reuse message keys.
+    live_groups: Mutex<HashMap<Vec<u8>, Weak<MlsGroup>>>,
 }
 
 impl MlsClient {
@@ -235,16 +287,48 @@ impl MlsClient {
             store,
             secrets,
             settings,
+            live_groups: Mutex::new(HashMap::new()),
         })
+    }
+
+    fn live_groups(&self) -> MutexGuard<'_, HashMap<Vec<u8>, Weak<MlsGroup>>> {
+        self.live_groups
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The live object for a group, if one exists.
+    fn live_group(&self, group_id: &[u8]) -> Option<Arc<MlsGroup>> {
+        let mut live = self.live_groups();
+        let group = live.get(group_id).and_then(Weak::upgrade);
+        if group.is_none() {
+            live.remove(group_id);
+        }
+        group
     }
 
     fn wrap_group(&self, mut group: mls_rs::Group<Config>) -> Result<Arc<MlsGroup>, MlsError> {
         group.write_to_storage()?;
         let id = group.group_id().to_vec();
-        Ok(Arc::new(MlsGroup {
+        let mut live = self.live_groups();
+        if live.get(&id).and_then(Weak::upgrade).is_some() {
+            return Err(MlsError::invalid_state(
+                "a group with this id is already loaded",
+            ));
+        }
+        let group = Arc::new(MlsGroup {
             inner: Mutex::new(group),
-            id,
-        }))
+            id: id.clone(),
+            store: self.store.clone(),
+            owner: self.secrets.signature_public_key.clone(),
+        });
+        live.insert(id, Arc::downgrade(&group));
+        Ok(group)
+    }
+
+    fn client_state(&self) -> Result<Vec<u8>, MlsError> {
+        let store = self.store.lock();
+        state::encode(&self.secrets, self.settings, &store, false).map(|b| b.to_vec())
     }
 }
 
@@ -316,7 +400,37 @@ impl MlsClient {
     /// operation, before acting on its result.
     pub fn export_state(&self) -> Result<Vec<u8>, MlsError> {
         let store = self.store.lock();
-        state::encode(&self.secrets, self.settings, &store).map(|bytes| bytes.to_vec())
+        state::encode(&self.secrets, self.settings, &store, true).map(|bytes| bytes.to_vec())
+    }
+
+    /// Serialize the client without its groups: signature key, settings and
+    /// unused key packages. For storing each group separately: save this,
+    /// and each group's [`MlsGroup::export_state`]; restore with
+    /// [`MlsClient::restore`] and [`MlsClient::import_group`]. It changes when
+    /// key packages are generated or used to join a group.
+    pub fn export_client_state(&self) -> Result<Vec<u8>, MlsError> {
+        self.client_state()
+    }
+
+    /// Add a group saved with [`MlsGroup::export_state`] to this client and
+    /// return it. The group must belong to this client and must not be
+    /// loaded already; it replaces any stored state for the same group.
+    pub fn import_group(&self, group_state: Vec<u8>) -> Result<Arc<MlsGroup>, MlsError> {
+        let group_state = Zeroizing::new(group_state);
+        let (owner, id, group) = state::decode_group(&group_state)?;
+        if owner != self.secrets.signature_public_key {
+            return Err(MlsError::invalid_state(
+                "this group state belongs to another client",
+            ));
+        }
+        if self.live_group(&id).is_some() {
+            return Err(MlsError::invalid_state(
+                "this group is already loaded; import groups before using them",
+            ));
+        }
+        self.store.lock().groups.insert(id.clone(), group);
+        let group = self.inner.load_group(&id)?;
+        self.wrap_group(group)
     }
 
     /// The identity this client was created with.
@@ -338,13 +452,16 @@ impl MlsClient {
     /// (e.g. to your server) so others can add this client to groups. Each
     /// key package should be used once; the private part is kept in the
     /// client state until it is used to join a group.
-    pub fn generate_key_package(&self) -> Result<Vec<u8>, MlsError> {
+    pub fn generate_key_package(&self) -> Result<KeyPackageOutput, MlsError> {
         let message = self.inner.generate_key_package_message(
             ExtensionList::new(),
             ExtensionList::new(),
             None,
         )?;
-        Ok(message.to_bytes()?)
+        Ok(KeyPackageOutput {
+            key_package: message.to_bytes()?,
+            client_state: self.client_state()?,
+        })
     }
 
     /// Number of generated key packages that have not been used yet.
@@ -391,8 +508,12 @@ impl MlsClient {
         self.wrap_group(group)
     }
 
-    /// Load a group this client is a member of.
+    /// Load a group this client is a member of. Returns the same object as
+    /// long as one is alive, so every handle shares one state.
     pub fn load_group(&self, group_id: Vec<u8>) -> Result<Arc<MlsGroup>, MlsError> {
+        if let Some(group) = self.live_group(&group_id) {
+            return Ok(group);
+        }
         if !self.store.lock().groups.contains_key(&group_id) {
             return Err(MlsError::GroupNotFound);
         }
@@ -408,6 +529,7 @@ impl MlsClient {
     /// Delete a group's state, for example after leaving or being removed.
     /// Returns false if the group was not found.
     pub fn delete_group(&self, group_id: Vec<u8>) -> bool {
+        self.live_groups().remove(&group_id);
         self.store.lock().groups.remove(&group_id).is_some()
     }
 }
@@ -419,6 +541,9 @@ impl MlsClient {
 pub struct MlsGroup {
     inner: Mutex<mls_rs::Group<Config>>,
     id: Vec<u8>,
+    store: SharedStore,
+    /// Signature public key of the owning client.
+    owner: Vec<u8>,
 }
 
 impl MlsGroup {
@@ -428,7 +553,19 @@ impl MlsGroup {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn commit_bundle(output: mls_rs::group::CommitOutput) -> Result<CommitBundle, MlsError> {
+    /// Write the group to the client's store and return its blob. Called
+    /// with the group locked, so the blob matches the operation just done.
+    fn save(&self, group: &mut mls_rs::Group<Config>) -> Result<Vec<u8>, MlsError> {
+        group.write_to_storage()?;
+        let store = self.store.lock();
+        let stored = store.groups.get(&self.id).ok_or(MlsError::GroupNotFound)?;
+        Ok(state::encode_group(&self.owner, &self.id, stored)?.to_vec())
+    }
+
+    fn commit_bundle(
+        output: mls_rs::group::CommitOutput,
+        group_state: Vec<u8>,
+    ) -> Result<CommitBundle, MlsError> {
         Ok(CommitBundle {
             commit: output.commit_message.to_bytes()?,
             welcome: output
@@ -437,6 +574,7 @@ impl MlsGroup {
                 .map(|w| w.to_bytes())
                 .transpose()?,
             ratchet_tree: output.ratchet_tree.map(|t| t.to_bytes()).transpose()?,
+            group_state,
         })
     }
 }
@@ -446,6 +584,15 @@ impl MlsGroup {
     /// The group id.
     pub fn group_id(&self) -> Vec<u8> {
         self.id.clone()
+    }
+
+    /// Serialize this group on its own, for storing each group separately
+    /// (see [`MlsClient::export_client_state`]). Every operation that changes
+    /// the group also returns this blob. It contains private keys: store it
+    /// encrypted.
+    pub fn export_state(&self) -> Result<Vec<u8>, MlsError> {
+        let mut group = self.lock();
+        self.save(&mut group)
     }
 
     /// The current epoch. It increases by one with every applied commit.
@@ -474,17 +621,20 @@ impl MlsGroup {
         &self,
         plaintext: Vec<u8>,
         authenticated_data: Option<Vec<u8>>,
-    ) -> Result<Vec<u8>, MlsError> {
+    ) -> Result<EncryptOutput, MlsError> {
         let mut group = self.lock();
         let message = group
             .encrypt_application_message(&plaintext, authenticated_data.unwrap_or_default())?;
-        group.write_to_storage()?;
-        Ok(message.to_bytes()?)
+        let group_state = self.save(&mut group)?;
+        Ok(EncryptOutput {
+            ciphertext: message.to_bytes()?,
+            group_state,
+        })
     }
 
     /// Process an incoming message: decrypt an application message, apply a
     /// commit from another member, or cache a proposal.
-    pub fn process_message(&self, message: Vec<u8>) -> Result<ProcessedMessage, MlsError> {
+    pub fn process_message(&self, message: Vec<u8>) -> Result<ProcessOutput, MlsError> {
         let message = decode_message(&message)?;
         let mut group = self.lock();
         let received = group.process_incoming_message(message)?;
@@ -526,8 +676,11 @@ impl MlsGroup {
             | ReceivedMessage::KeyPackage(_) => ProcessedMessage::Other,
         };
 
-        group.write_to_storage()?;
-        Ok(processed)
+        let group_state = self.save(&mut group)?;
+        Ok(ProcessOutput {
+            message: processed,
+            group_state,
+        })
     }
 
     /// Commit the addition of members, given their key packages. Send
@@ -544,8 +697,8 @@ impl MlsGroup {
             builder = builder.add_member(decode_message(&key_package)?)?;
         }
         let output = builder.build()?;
-        group.write_to_storage()?;
-        Self::commit_bundle(output)
+        let group_state = self.save(&mut group)?;
+        Self::commit_bundle(output, group_state)
     }
 
     /// Commit the removal of members by leaf index. Merge it as for
@@ -560,8 +713,8 @@ impl MlsGroup {
             builder = builder.remove_member(index)?;
         }
         let output = builder.build()?;
-        group.write_to_storage()?;
-        Self::commit_bundle(output)
+        let group_state = self.save(&mut group)?;
+        Self::commit_bundle(output, group_state)
     }
 
     /// Commit any received proposals and refresh this member's keys (an
@@ -570,17 +723,20 @@ impl MlsGroup {
     pub fn commit(&self) -> Result<CommitBundle, MlsError> {
         let mut group = self.lock();
         let output = group.commit(Vec::new())?;
-        group.write_to_storage()?;
-        Self::commit_bundle(output)
+        let group_state = self.save(&mut group)?;
+        Self::commit_bundle(output, group_state)
     }
 
     /// Propose to leave the group. Another member has to commit it.
-    pub fn propose_leave(&self) -> Result<Vec<u8>, MlsError> {
+    pub fn propose_leave(&self) -> Result<ProposalOutput, MlsError> {
         let mut group = self.lock();
         let index = group.current_member_index();
         let proposal = group.propose_remove(index, Vec::new())?;
-        group.write_to_storage()?;
-        Ok(proposal.to_bytes()?)
+        let group_state = self.save(&mut group)?;
+        Ok(ProposalOutput {
+            proposal: proposal.to_bytes()?,
+            group_state,
+        })
     }
 
     /// True if a commit created by this client is waiting to be merged.
@@ -589,21 +745,24 @@ impl MlsGroup {
     }
 
     /// Apply this client's pending commit, moving the group to the next
-    /// epoch. Returns the new epoch.
-    pub fn merge_pending_commit(&self) -> Result<u64, MlsError> {
+    /// epoch.
+    pub fn merge_pending_commit(&self) -> Result<MergeOutput, MlsError> {
         let mut group = self.lock();
         group.apply_pending_commit()?;
-        group.write_to_storage()?;
-        Ok(group.current_epoch())
+        let group_state = self.save(&mut group)?;
+        Ok(MergeOutput {
+            epoch: group.current_epoch(),
+            group_state,
+        })
     }
 
     /// Discard this client's pending commit, e.g. after the delivery service
     /// rejected it because another commit won the race.
-    pub fn clear_pending_commit(&self) -> Result<(), MlsError> {
+    /// Returns the group's new state.
+    pub fn clear_pending_commit(&self) -> Result<Vec<u8>, MlsError> {
         let mut group = self.lock();
         group.clear_pending_commit();
-        group.write_to_storage()?;
-        Ok(())
+        self.save(&mut group)
     }
 
     /// Derive a secret from the current epoch (MLS exporter), e.g. to key

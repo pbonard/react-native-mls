@@ -50,13 +50,58 @@ export interface Member {
   signatureKey: Uint8Array;
 }
 
-export interface CommitBundle {
+/**
+ * The group's state after an operation (see `MlsGroup.exportState()`). It
+ * contains private keys: store it encrypted, and save it before acting on
+ * the operation's result (e.g. before sending a message you encrypted).
+ */
+export interface WithGroupState {
+  groupState: Uint8Array;
+}
+
+export interface CommitBundle extends WithGroupState {
   /** Send to every current member of the group. */
   commit: Uint8Array;
   /** Send to the added members, if any. */
   welcome?: Uint8Array;
   /** Present when the ratchet tree extension is disabled. */
   ratchetTree?: Uint8Array;
+}
+
+export interface EncryptResult extends WithGroupState {
+  /** Send to the group, after saving `groupState`. */
+  ciphertext: Uint8Array;
+}
+
+export interface ProposalResult extends WithGroupState {
+  /** Send to the group. */
+  proposal: Uint8Array;
+}
+
+export interface MergeResult extends WithGroupState {
+  /** The group's new epoch. */
+  epoch: number;
+}
+
+/** A new group and its first state. */
+export interface GroupResult extends WithGroupState {
+  group: MlsGroup;
+}
+
+/** A joined group. Joining uses a key package, which changes the client. */
+export interface JoinResult extends GroupResult {
+  /** The client's new state, see `MlsClient.exportClientState()`. */
+  clientState: Uint8Array;
+}
+
+export interface KeyPackagesResult {
+  /** Upload to your server; each one is used once. */
+  keyPackages: Uint8Array[];
+  /**
+   * The client's new state (it holds the private parts), see
+   * `MlsClient.exportClientState()`. Save it before uploading.
+   */
+  clientState: Uint8Array;
 }
 
 export type ProcessedMessage =
@@ -78,6 +123,9 @@ export type ProcessedMessage =
     }
   | { type: 'proposal'; senderIndex?: number }
   | { type: 'other' };
+
+/** A processed message and the group's new state. */
+export type ProcessResult = ProcessedMessage & WithGroupState;
 
 /** The cipher suites the native library supports. */
 export function supportedCipherSuites(): number[] {
@@ -114,8 +162,12 @@ function bundle(b: {
   commit: ArrayBuffer;
   welcome?: ArrayBuffer;
   ratchetTree?: ArrayBuffer;
+  groupState: ArrayBuffer;
 }): CommitBundle {
-  const out: CommitBundle = { commit: toBytes(b.commit) };
+  const out: CommitBundle = {
+    commit: toBytes(b.commit),
+    groupState: toBytes(b.groupState),
+  };
   if (b.welcome !== undefined) out.welcome = toBytes(b.welcome);
   if (b.ratchetTree !== undefined) out.ratchetTree = toBytes(b.ratchetTree);
   return out;
@@ -132,9 +184,14 @@ function positiveInteger(name: string, value: number): number {
  * An MLS client: one identity on one device. It owns its signature key, its
  * unused key packages and the state of every group it belongs to.
  *
- * Persist `exportState()` after every operation that changes state (any
- * group operation, generating key packages) and before acting on the
- * result, e.g. before sending a message you just encrypted.
+ * Every operation that changes state returns the new state: save it before
+ * acting on the result, e.g. before sending a message you just encrypted.
+ * Either save each group's `groupState` and the client's `clientState`
+ * separately (restore with `restore()` and `importGroup()`), or save
+ * `exportState()`, which holds everything.
+ *
+ * Restore a saved state once per app run: two clients restored from the
+ * same state would reuse message keys.
  */
 export class MlsClient {
   private constructor(
@@ -169,7 +226,10 @@ export class MlsClient {
     return new MlsClient(native, inner);
   }
 
-  /** Restore a client saved with `exportState()`. */
+  /**
+   * Restore a client saved with `exportState()` (with its groups) or
+   * `exportClientState()` (then add groups with `importGroup()`).
+   */
   static restore(state: BytesLike): MlsClient {
     const native = getBindings();
     const inner = call(native, () =>
@@ -185,6 +245,27 @@ export class MlsClient {
    */
   exportState(): Uint8Array {
     return toBytes(call(this.native, () => this.inner.exportState()));
+  }
+
+  /**
+   * The client without its groups: signature key, settings and unused key
+   * packages. For saving each group separately; `generateKeyPackage(s)`
+   * and `joinGroup` return it as `clientState`.
+   */
+  exportClientState(): Uint8Array {
+    return toBytes(call(this.native, () => this.inner.exportClientState()));
+  }
+
+  /**
+   * Add a group saved from its `groupState` (or `MlsGroup.exportState()`).
+   * Throws `INVALID_STATE` if it belongs to another client or is already
+   * loaded: import saved groups once, right after `restore()`.
+   */
+  importGroup(groupState: BytesLike): MlsGroup {
+    return new MlsGroup(
+      this.native,
+      call(this.native, () => this.inner.importGroup(toArrayBuffer(groupState)))
+    );
   }
 
   get identity(): Uint8Array {
@@ -203,13 +284,24 @@ export class MlsClient {
    * Create a key package. Upload it to your server so other clients can
    * add this client to groups. Use each key package once.
    */
-  generateKeyPackage(): Uint8Array {
-    return toBytes(call(this.native, () => this.inner.generateKeyPackage()));
+  generateKeyPackage(): { keyPackage: Uint8Array; clientState: Uint8Array } {
+    const out = call(this.native, () => this.inner.generateKeyPackage());
+    return {
+      keyPackage: toBytes(out.keyPackage),
+      clientState: toBytes(out.clientState),
+    };
   }
 
-  generateKeyPackages(count: number): Uint8Array[] {
+  generateKeyPackages(count: number): KeyPackagesResult {
     positiveInteger('count', count);
-    return Array.from({ length: count }, () => this.generateKeyPackage());
+    const keyPackages: Uint8Array[] = [];
+    let clientState = this.exportClientState();
+    for (let i = 0; i < count; i++) {
+      const out = this.generateKeyPackage();
+      keyPackages.push(out.keyPackage);
+      clientState = out.clientState;
+    }
+    return { keyPackages, clientState };
   }
 
   /** Key packages generated but not yet used to join a group. */
@@ -218,32 +310,41 @@ export class MlsClient {
   }
 
   /** Create a group with this client as the only member. */
-  createGroup(groupId?: BytesLike): MlsGroup {
+  createGroup(groupId?: BytesLike): GroupResult {
     const id = groupId === undefined ? undefined : toArrayBuffer(groupId);
-    return new MlsGroup(
+    const group = new MlsGroup(
       this.native,
       call(this.native, () => this.inner.createGroup(id))
     );
+    return { group, groupState: group.exportState() };
   }
 
   /** Join a group from a Welcome message. */
   joinGroup(
     welcome: BytesLike,
     options: { ratchetTree?: BytesLike } = {}
-  ): MlsGroup {
+  ): JoinResult {
     const tree =
       options.ratchetTree === undefined
         ? undefined
         : toArrayBuffer(options.ratchetTree);
-    return new MlsGroup(
+    const group = new MlsGroup(
       this.native,
       call(this.native, () =>
         this.inner.joinGroup(toArrayBuffer(welcome), tree)
       )
     );
+    return {
+      group,
+      groupState: group.exportState(),
+      clientState: this.exportClientState(),
+    };
   }
 
-  /** Load a group this client belongs to. Throws `GROUP_NOT_FOUND`. */
+  /**
+   * Load a group this client belongs to. Every handle to a group shares one
+   * state, so loading a group twice is safe. Throws `GROUP_NOT_FOUND`.
+   */
   loadGroup(groupId: BytesLike): MlsGroup {
     return new MlsGroup(
       this.native,
@@ -289,6 +390,15 @@ export class MlsGroup {
     return toBytes(this.inner.groupId());
   }
 
+  /**
+   * This group's state on its own. Every operation that changes the group
+   * returns it as `groupState`; restore it with `MlsClient.importGroup()`.
+   * It contains private keys: store it encrypted.
+   */
+  exportState(): Uint8Array {
+    return toBytes(call(this.native, () => this.inner.exportState()));
+  }
+
   /** Increases by one with every applied commit. */
   get epoch(): number {
     return Number(this.inner.epoch());
@@ -303,30 +413,47 @@ export class MlsGroup {
     return this.inner.members().map(member);
   }
 
-  /** Encrypt an application message. Strings are UTF-8 encoded. */
+  /**
+   * Encrypt an application message. Strings are UTF-8 encoded. Save
+   * `groupState` before sending `ciphertext`.
+   */
   encrypt(
     plaintext: BytesLike,
     options: { authenticatedData?: BytesLike } = {}
-  ): Uint8Array {
+  ): EncryptResult {
     const aad =
       options.authenticatedData === undefined
         ? undefined
         : toArrayBuffer(options.authenticatedData);
-    return toBytes(
-      call(this.native, () => this.inner.encrypt(toArrayBuffer(plaintext), aad))
+    const out = call(this.native, () =>
+      this.inner.encrypt(toArrayBuffer(plaintext), aad)
     );
+    return {
+      ciphertext: toBytes(out.ciphertext),
+      groupState: toBytes(out.groupState),
+    };
   }
 
   /**
    * Process a message received for this group: decrypt an application
-   * message, apply another member's commit, or store a proposal.
+   * message, apply another member's commit, or store a proposal. Save
+   * `groupState` together with what you keep from the message (e.g. the
+   * decrypted text): the message keys are gone once the new state is used.
    */
-  processMessage(message: BytesLike): ProcessedMessage {
-    const native = this.native;
-    const result = call(native, () =>
+  processMessage(message: BytesLike): ProcessResult {
+    const out = call(this.native, () =>
       this.inner.processMessage(toArrayBuffer(message))
     );
-    const Tags = native.ProcessedMessage_Tags;
+    return {
+      ...this.processed(out.message),
+      groupState: toBytes(out.groupState),
+    };
+  }
+
+  private processed(
+    result: ReturnType<NativeGroup['processMessage']>['message']
+  ): ProcessedMessage {
+    const Tags = this.native.ProcessedMessage_Tags;
     switch (result.tag) {
       case Tags.Application: {
         const inner = result.inner as {
@@ -397,22 +524,31 @@ export class MlsGroup {
   }
 
   /** Ask to leave. Send the proposal to the group; another member commits it. */
-  proposeLeave(): Uint8Array {
-    return toBytes(call(this.native, () => this.inner.proposeLeave()));
+  proposeLeave(): ProposalResult {
+    const out = call(this.native, () => this.inner.proposeLeave());
+    return {
+      proposal: toBytes(out.proposal),
+      groupState: toBytes(out.groupState),
+    };
   }
 
   get hasPendingCommit(): boolean {
     return this.inner.hasPendingCommit();
   }
 
-  /** Apply your own pending commit. Returns the new epoch. */
-  mergePendingCommit(): number {
-    return Number(call(this.native, () => this.inner.mergePendingCommit()));
+  /** Apply your own pending commit, moving the group to the next epoch. */
+  mergePendingCommit(): MergeResult {
+    const out = call(this.native, () => this.inner.mergePendingCommit());
+    return { epoch: Number(out.epoch), groupState: toBytes(out.groupState) };
   }
 
   /** Throw away your own pending commit. */
-  clearPendingCommit(): void {
-    call(this.native, () => this.inner.clearPendingCommit());
+  clearPendingCommit(): WithGroupState {
+    return {
+      groupState: toBytes(
+        call(this.native, () => this.inner.clearPendingCommit())
+      ),
+    };
   }
 
   /**
