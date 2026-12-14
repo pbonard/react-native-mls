@@ -7,21 +7,22 @@ package = JSON.parse(File.read(File.join(__dir__, "package.json")))
 #   aws-lc               -> build/ReactNativeMlsFrameworkAwsLc.xcframework
 # Set by the Expo config plugin (ios.cryptoProvider) in Podfile.properties.json,
 # or with the REACT_NATIVE_MLS_CRYPTO_PROVIDER environment variable.
-def mls_framework_name
-  provider = ENV["REACT_NATIVE_MLS_CRYPTO_PROVIDER"].to_s
-  if provider.empty?
-    root = defined?(Pod::Config) ? Pod::Config.instance.installation_root.to_s : ""
-    properties = File.join(root, "Podfile.properties.json")
-    if File.exist?(properties)
-      provider = JSON.parse(File.read(properties))["react-native-mls.cryptoProvider"].to_s
-    end
+mls_crypto_provider = ENV["REACT_NATIVE_MLS_CRYPTO_PROVIDER"].to_s
+if mls_crypto_provider.empty?
+  mls_properties = File.join(Pod::Config.instance.installation_root.to_s, "Podfile.properties.json")
+  if File.exist?(mls_properties)
+    mls_crypto_provider = JSON.parse(File.read(mls_properties))["react-native-mls.cryptoProvider"].to_s
   end
-  provider = "rustcrypto" if provider.empty?
-  name = { "rustcrypto" => "ReactNativeMlsFramework", "aws-lc" => "ReactNativeMlsFrameworkAwsLc" }[provider]
-  raise "react-native-mls: unknown crypto provider \"#{provider}\". Use \"rustcrypto\" or \"aws-lc\"." unless name
-  Pod::UI.puts "react-native-mls: using the #{provider} crypto provider" if defined?(Pod::UI)
-  name
 end
+mls_crypto_provider = "rustcrypto" if mls_crypto_provider.empty?
+mls_framework_name = {
+  "rustcrypto" => "ReactNativeMlsFramework",
+  "aws-lc" => "ReactNativeMlsFrameworkAwsLc",
+}[mls_crypto_provider]
+unless mls_framework_name
+  raise "react-native-mls: unknown crypto provider \"#{mls_crypto_provider}\". Use \"rustcrypto\" or \"aws-lc\"."
+end
+Pod::UI.puts "react-native-mls: using the #{mls_crypto_provider} crypto provider"
 
 folly_compiler_flags = '-DFOLLY_NO_CONFIG -DFOLLY_MOBILE=1 -DFOLLY_USE_LIBCPP=1 -Wno-comma -Wno-shorten-64-to-32'
 
