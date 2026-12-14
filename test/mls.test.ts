@@ -1,5 +1,6 @@
 import {
   CipherSuite,
+  cryptoProvider,
   MlsClient,
   MlsError,
   supportedCipherSuites,
@@ -16,9 +17,13 @@ function app(msg: ProcessedMessage) {
 }
 
 describe('react-native-mls (against the real Rust library)', () => {
+  it('reports the crypto provider', () => {
+    expect(cryptoProvider()).toBe('rustcrypto');
+  });
+
   it('lists the supported cipher suites', () => {
     expect(supportedCipherSuites()).toEqual(
-      expect.arrayContaining([1, 2, 3, 5, 7])
+      expect.arrayContaining([1, 2, 3, 7])
     );
   });
 

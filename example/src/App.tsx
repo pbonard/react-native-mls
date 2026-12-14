@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
-import { MlsClient, isAvailable, nativeVersion } from 'react-native-mls';
+import {
+  MlsClient,
+  cryptoProvider,
+  isAvailable,
+  nativeVersion,
+} from 'react-native-mls';
 
 function runDemo(): string[] {
   const log: string[] = [];
@@ -36,7 +41,10 @@ export default function App() {
     if (!isAvailable())
       return ['Native module not available: use a development build.'];
     try {
-      return [`react-native-mls native ${nativeVersion()}`, ...runDemo()];
+      return [
+        `react-native-mls native ${nativeVersion()} (${cryptoProvider()})`,
+        ...runDemo(),
+      ];
     } catch (e) {
       return [`Error: ${String(e)}`];
     }

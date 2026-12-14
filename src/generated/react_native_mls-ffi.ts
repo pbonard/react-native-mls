@@ -182,6 +182,9 @@ interface NativeModuleInterface {
     ptr: bigint,
     uniffi_out_err: UniffiRustCallStatus
   ): void;
+  ubrn_uniffi_react_native_mls_fn_func_crypto_provider(
+    uniffi_out_err: UniffiRustCallStatus
+  ): Uint8Array;
   ubrn_uniffi_react_native_mls_fn_func_native_version(
     uniffi_out_err: UniffiRustCallStatus
   ): Uint8Array;
@@ -320,6 +323,7 @@ interface NativeModuleInterface {
     uniffi_out_err: UniffiRustCallStatus
   ): Uint8Array;
   ubrn_ffi_react_native_mls_uniffi_contract_version(): number;
+  ubrn_uniffi_react_native_mls_checksum_func_crypto_provider(): number;
   ubrn_uniffi_react_native_mls_checksum_func_native_version(): number;
   ubrn_uniffi_react_native_mls_checksum_func_supported_cipher_suites(): number;
   ubrn_uniffi_react_native_mls_checksum_constructor_mlsclient_create(): number;

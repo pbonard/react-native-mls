@@ -2,6 +2,27 @@
 require "json"
 
 package = JSON.parse(File.read(File.join(__dir__, "package.json")))
+# The crypto provider picks which prebuilt xcframework to link:
+#   rustcrypto (default) -> build/ReactNativeMlsFramework.xcframework
+#   aws-lc               -> build/ReactNativeMlsFrameworkAwsLc.xcframework
+# Set by the Expo config plugin (ios.cryptoProvider) in Podfile.properties.json,
+# or with the REACT_NATIVE_MLS_CRYPTO_PROVIDER environment variable.
+def mls_framework_name
+  provider = ENV["REACT_NATIVE_MLS_CRYPTO_PROVIDER"].to_s
+  if provider.empty?
+    root = defined?(Pod::Config) ? Pod::Config.instance.installation_root.to_s : ""
+    properties = File.join(root, "Podfile.properties.json")
+    if File.exist?(properties)
+      provider = JSON.parse(File.read(properties))["react-native-mls.cryptoProvider"].to_s
+    end
+  end
+  provider = "rustcrypto" if provider.empty?
+  name = { "rustcrypto" => "ReactNativeMlsFramework", "aws-lc" => "ReactNativeMlsFrameworkAwsLc" }[provider]
+  raise "react-native-mls: unknown crypto provider \"#{provider}\". Use \"rustcrypto\" or \"aws-lc\"." unless name
+  Pod::UI.puts "react-native-mls: using the #{provider} crypto provider" if defined?(Pod::UI)
+  name
+end
+
 folly_compiler_flags = '-DFOLLY_NO_CONFIG -DFOLLY_MOBILE=1 -DFOLLY_USE_LIBCPP=1 -Wno-comma -Wno-shorten-64-to-32'
 
 Pod::Spec.new do |s|
@@ -16,7 +37,7 @@ Pod::Spec.new do |s|
   s.source       = { :git => "https://github.com/react-native-mls/react-native-mls.git", :tag => "#{s.version}" }
 
   s.source_files = "ios/**/*.{h,m,mm,swift}", "ios/generated/**/*.{h,m,mm}", "cpp/**/*.{hpp,cpp,c,h}", "cpp/generated/**/*.{hpp,cpp,c,h}"
-  s.vendored_frameworks = "build/ReactNativeMlsFramework.xcframework"
+  s.vendored_frameworks = "build/#{mls_framework_name}.xcframework"
   s.dependency    "uniffi-bindgen-react-native", "0.31.0-8"
 
   # Use install_modules_dependencies helper to install the dependencies if React Native version >=0.71.0.

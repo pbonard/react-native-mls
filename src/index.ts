@@ -3,6 +3,7 @@ export {
   DEFAULT_CIPHER_SUITE,
   MlsClient,
   MlsGroup,
+  cryptoProvider,
   nativeVersion,
   supportedCipherSuites,
 } from './mls';
@@ -10,6 +11,7 @@ export type {
   CipherSuiteId,
   CommitBundle,
   CreateClientOptions,
+  CryptoProvider,
   Member,
   ProcessedMessage,
 } from './mls';

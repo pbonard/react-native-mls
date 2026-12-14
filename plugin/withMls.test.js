@@ -72,4 +72,27 @@ describe('react-native-mls config plugin', () => {
     expect(prop(gradle)).toBe('28');
     expect(podfile['ios.deploymentTarget']).toBe('17.0');
   });
+
+  it('uses RustCrypto on iOS by default', async () => {
+    const { podfile } = await run({});
+    expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBe('rustcrypto');
+  });
+
+  it('selects AWS-LC on iOS when asked', async () => {
+    const { podfile } = await run({}, { ios: { cryptoProvider: 'aws-lc' } });
+    expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBe('aws-lc');
+  });
+
+  it('switches back to RustCrypto when the option is removed', async () => {
+    const { podfile } = await run({}, undefined, {
+      podfile: { [withMls.CRYPTO_PROVIDER_KEY]: 'aws-lc' },
+    });
+    expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBe('rustcrypto');
+  });
+
+  it('rejects an unknown crypto provider', async () => {
+    await expect(
+      run({}, { ios: { cryptoProvider: 'openssl' } })
+    ).rejects.toThrow(/unknown ios.cryptoProvider "openssl"/);
+  });
 });

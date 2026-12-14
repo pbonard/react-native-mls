@@ -51,6 +51,25 @@ const uniffiIsDebug =
 // Public interface members begin here.
 
 /**
+ * The crypto provider this native library was built with: "rustcrypto" or "aws-lc".
+ */
+export function cryptoProvider(): string {
+  const __rb: Uint8Array = uniffiCaller.rustCall(
+    /*caller:*/ (callStatus) => {
+      return nativeModule().ubrn_uniffi_react_native_mls_fn_func_crypto_provider(
+        callStatus
+      );
+    },
+    /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString)
+  );
+  try {
+    return FfiConverterString.lift(__rb);
+  } finally {
+    nativeModule().rustbuffer_free(__rb);
+  }
+}
+
+/**
  * Version of this native library.
  */
 export function nativeVersion(): string {
@@ -2049,6 +2068,14 @@ function uniffiEnsureInitialized() {
     throw new UniffiInternalError.ContractVersionMismatch(
       scaffoldingContractVersion,
       bindingsContractVersion
+    );
+  }
+  if (
+    nativeModule().ubrn_uniffi_react_native_mls_checksum_func_crypto_provider() !==
+    43267
+  ) {
+    throw new UniffiInternalError.ApiChecksumMismatch(
+      'uniffi_react_native_mls_checksum_func_crypto_provider'
     );
   }
   if (

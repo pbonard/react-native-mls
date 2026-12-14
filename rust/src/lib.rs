@@ -1,7 +1,8 @@
 //! UniFFI surface of `react-native-mls`.
 //!
 //! A thin, stable wrapper over [mls-rs](https://github.com/awslabs/mls-rs)
-//! with the AWS-LC crypto provider (aws-lc-rs). Everything crosses the FFI as
+//! with a crypto provider chosen at build time: RustCrypto (the default) or
+//! AWS-LC (the `aws-lc` feature). Everything crosses the FFI as
 //! bytes (TLS-serialized MLS messages), so the JavaScript side never depends
 //! on mls-rs types, and the security of the protocol comes from mls-rs.
 
@@ -17,7 +18,6 @@ use mls_rs::identity::basic::{BasicCredential, BasicIdentityProvider};
 use mls_rs::identity::SigningIdentity;
 use mls_rs::mls_rules::{CommitOptions, DefaultMlsRules};
 use mls_rs::{CipherSuite, CipherSuiteProvider, CryptoProvider, ExtensionList, MlsMessage};
-use mls_rs_crypto_awslc::AwsLcCryptoProvider;
 use zeroize::Zeroizing;
 
 mod error;
@@ -30,8 +30,22 @@ use storage::{SharedStore, Store};
 
 uniffi::setup_scaffolding!();
 
-/// The crypto provider: AWS-LC through aws-lc-rs.
-type Provider = AwsLcCryptoProvider;
+#[cfg(all(feature = "rustcrypto", feature = "aws-lc"))]
+compile_error!("enable only one crypto provider: `rustcrypto` or `aws-lc`");
+#[cfg(not(any(feature = "rustcrypto", feature = "aws-lc")))]
+compile_error!("enable a crypto provider: `rustcrypto` or `aws-lc`");
+
+/// The crypto provider this build uses.
+#[cfg(feature = "aws-lc")]
+type Provider = mls_rs_crypto_awslc::AwsLcCryptoProvider;
+#[cfg(not(feature = "aws-lc"))]
+type Provider = mls_rs_crypto_rustcrypto::RustCryptoProvider;
+
+/// Name of the crypto provider this build uses.
+#[cfg(feature = "aws-lc")]
+const CRYPTO_PROVIDER: &str = "aws-lc";
+#[cfg(not(feature = "aws-lc"))]
+const CRYPTO_PROVIDER: &str = "rustcrypto";
 
 type Config = IntoConfigOutput<
     WithMlsRules<
@@ -68,6 +82,12 @@ pub fn supported_cipher_suites() -> Vec<u16> {
         .into_iter()
         .map(u16::from)
         .collect()
+}
+
+/// The crypto provider this native library was built with: "rustcrypto" or "aws-lc".
+#[uniffi::export]
+pub fn crypto_provider() -> String {
+    CRYPTO_PROVIDER.to_string()
 }
 
 /// Version of this native library.
