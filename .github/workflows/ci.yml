@@ -179,6 +179,10 @@ jobs:
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
       - name: End-to-end test on an iOS simulator
+        # A freshly booted simulator can take minutes to settle on the CI
+        # runner; Maestro's default driver startup timeout is too short.
+        env:
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
         run: yarn example e2e:ios
 
       - name: Upload Maestro output
