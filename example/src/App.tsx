@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
-import { MlsClient, isAvailable, nativeVersion } from 'react-native-mls';
+import {
+  MlsClient,
+  cryptoProvider,
+  isAvailable,
+  nativeVersion,
+} from 'react-native-mls';
 
 function runDemo(): string[] {
   const log: string[] = [];
@@ -9,10 +14,11 @@ function runDemo(): string[] {
 
   const group = alice.createGroup('demo');
   const { welcome } = group.addMembers([bob.generateKeyPackage()]);
+  if (!welcome) throw new Error('expected a Welcome for Bob');
   group.mergePendingCommit();
   log.push(`Alice created a group and added Bob (epoch ${group.epoch})`);
 
-  const bobGroup = bob.joinGroup(welcome!);
+  const bobGroup = bob.joinGroup(welcome);
   log.push(`Bob joined: ${bobGroup.members().length} members`);
 
   const ciphertext = bobGroup.encrypt('Hello from Bob!');
@@ -35,7 +41,10 @@ export default function App() {
     if (!isAvailable())
       return ['Native module not available: use a development build.'];
     try {
-      return [`react-native-mls native ${nativeVersion()}`, ...runDemo()];
+      return [
+        `react-native-mls native ${nativeVersion()} (${cryptoProvider()})`,
+        ...runDemo(),
+      ];
     } catch (e) {
       return [`Error: ${String(e)}`];
     }
