@@ -3,6 +3,7 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/test', '<rootDir>/plugin'],
   testMatch: ['**/*.test.[jt]s'],
+  globalSetup: '<rootDir>/test/global-setup.js',
   setupFiles: ['<rootDir>/test/setup-native.ts'],
   transform: {
     '^.+\\.[jt]sx?$': [
