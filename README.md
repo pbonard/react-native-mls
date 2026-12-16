@@ -5,27 +5,15 @@
 [Messaging Layer Security](https://www.rfc-editor.org/rfc/rfc9420) (MLS, RFC 9420) end-to-end encryption for React Native and Expo.
 
 - **Native speed.** Runs [mls-rs](https://github.com/awslabs/mls-rs) (AWS's Rust implementation of MLS) as compiled code on iOS and Android, called directly through JSI. There is no WebView and no WASM.
-- **No Rust needed.** The npm package ships prebuilt iOS and Android binaries. Install it and build, locally or with EAS Build.
 - **Expo ready.** Add the config plugin and make a development build.
 - **Your storage.** The library returns its state as bytes. Store them wherever your app keeps secrets.
-
-> **Status: early.** The API may change before 1.0. The MLS protocol comes from mls-rs and the cryptography from the [RustCrypto](https://github.com/RustCrypto) crates, or optionally on iOS from [AWS-LC](https://github.com/aws/aws-lc) through [aws-lc-rs](https://github.com/aws/aws-lc-rs) (see [Crypto provider](#crypto-provider)). This package is a binding layer and has not been audited on its own.
-
-## Requirements
-
-| | Minimum |
-| --- | --- |
-| React Native | 0.76, with the New Architecture |
-| Expo SDK | 52 (development build; Expo Go is not supported) |
-| iOS | 15.1 |
-| Android | API 24 (Android 7.0) |
 
 ## Installation
 
 ### Expo
 
 ```bash
-npx expo install @react-native-mls/react-native-mls expo-dev-client
+npx expo install @react-native-mls/react-native-mls
 ```
 
 Add the plugin to `app.json` / `app.config.js`:
@@ -38,31 +26,20 @@ Add the plugin to `app.json` / `app.config.js`:
 }
 ```
 
-Then make a development build:
-
-```bash
-eas build --profile development --platform all
-```
-
-or build locally with `npx expo run:ios` / `npx expo run:android`.
-
-The plugin never lowers a version. If your app explicitly sets an iOS deployment target below 15.1 or an Android `minSdkVersion` below 24, it raises them. Otherwise it leaves Expo's defaults alone, since they already meet these minimums. To require higher versions, pass options:
-
-```json
-["@react-native-mls/react-native-mls", { "ios": { "deploymentTarget": "16.0" }, "android": { "minSdkVersion": 26 } }]
-```
-
 #### Crypto provider
 
-By default the cryptography comes from the pure-Rust [RustCrypto](https://github.com/RustCrypto) crates on every platform. On iOS you can use [AWS-LC](https://github.com/aws/aws-lc) instead, which is faster (especially for the P-256, P-384 and P-521 suites) and adds the P-521 cipher suite:
+By default the cryptography comes from the pure-Rust [RustCrypto](https://github.com/RustCrypto) crates on every platform. On iOS you can use [AWS-LC](https://github.com/aws/aws-lc-rs) instead, which is faster (especially for the P-256, P-384 and P-521 suites) and adds the P-521 cipher suite:
 
 ```json
-["@react-native-mls/react-native-mls", { "ios": { "cryptoProvider": "aws-lc" } }]
+{
+  "expo": {
+    "plugins": ["@react-native-mls/react-native-mls",{ "ios": { "cryptoProvider": "aws-lc" } }]
+  }
+}
+
 ```
 
 Android always uses RustCrypto: AWS-LC crashes on x86_64 Android, a target aws-lc-rs does not test. Both providers speak the same MLS wire format, so an iOS app using AWS-LC and an Android app using RustCrypto can share groups. A client's saved state (`exportState()`) should be restored by a build with the same provider. `cryptoProvider()` returns the provider the app was built with.
-
-> Expo Go can't load custom native code. The package imports without error there, but the first call throws an error that explains you need a development build. Use `isAvailable()` to check first.
 
 ### Bare React Native
 
@@ -78,58 +55,6 @@ REACT_NATIVE_MLS_CRYPTO_PROVIDER=aws-lc pod install
 ```
 
 or add `"react-native-mls.cryptoProvider": "aws-lc"` to `ios/Podfile.properties.json`.
-
-## Usage
-
-```ts
-import { MlsClient } from '@react-native-mls/react-native-mls';
-
-// Each device has its own client. The identity is what other members see.
-const alice = MlsClient.create('alice@example.com');
-const bob = MlsClient.create('bob@example.com');
-
-// Bob publishes key packages to your server, so others can add him.
-const { keyPackage } = bob.generateKeyPackage();
-
-// Alice creates a group and adds Bob.
-const { group } = alice.createGroup('chat-42');
-const { commit, welcome } = group.addMembers([keyPackage]);
-// A commit that adds members always comes with a Welcome for them.
-if (!welcome) throw new Error('expected a Welcome for the new members');
-// Send `welcome` to Bob and `commit` to the existing members (none yet).
-// Once your server accepts the commit:
-group.mergePendingCommit();
-
-// Bob joins from the Welcome message.
-const { group: bobGroup } = bob.joinGroup(welcome);
-
-// Encrypt and decrypt application messages.
-const { ciphertext } = bobGroup.encrypt('hello Alice');
-const msg = group.processMessage(ciphertext);
-if (msg.type === 'application') {
-  console.log(msg.text()); // "hello Alice"
-}
-```
-
-Every operation that changes state also returns the new state (`groupState`, or `clientState` for key packages). See [Saving state](#saving-state): a real app saves it before acting on the result.
-
-### Processing incoming messages
-
-Pass every message your server delivers for a group to `processMessage`:
-
-```ts
-const result = group.processMessage(bytes);
-switch (result.type) {
-  case 'application': // result.sender, result.data, result.text()
-    break;
-  case 'commit': // the group moved to result.epoch
-    if (result.removedSelf) client.deleteGroup(group.groupId);
-    break;
-  case 'proposal': // stored; takes effect with the next commit
-    break;
-}
-// result.groupState: save it together with what you keep from the message.
-```
 
 ### Commits and your delivery service
 
@@ -178,7 +103,7 @@ Within one client, every handle to a group shares one state: `client.loadGroup(i
 
 The saved bytes contain private keys. Store them in the iOS Keychain or Android Keystore, or encrypt them with a key held there. Group state grows with the group, so it is usually too large for the Keychain itself; the example below keeps only a small key there.
 
-#### Example: Expo with `expo-secure-store` and `expo-sqlite/kv-store`
+#### Example with `expo-secure-store`, `expo-sqlite/kv-store`, and `expo-crypto`
 
 A 256-bit AES key lives in `expo-secure-store` (Keychain / Keystore). Each state is encrypted with it (AES-GCM from `expo-crypto`) and stored in `expo-sqlite/kv-store`: the client under one key, each group under its own.
 
@@ -282,8 +207,6 @@ group.dispose(); // frees this handle; client.loadGroup(id) still works
 client.dispose(); // frees the client
 ```
 
-Using an object after `dispose()` throws. Calling `dispose()` twice does nothing.
-
 ### Verifying identities
 
 MLS authenticates members by their credential, and this library uses basic credentials, which hold the identity you pass to `MlsClient.create`. **Your app must check that a member's identity and `signatureKey` belong to the account they claim**, for example against your server's directory or by comparing safety numbers. Without that check, a malicious server could add someone under a fake name.
@@ -301,16 +224,6 @@ group.exportSecret('call', '', 32); // MLS exporter, e.g. to key media encryptio
 client.generateKeyPackages(10);
 ```
 
-Cipher suites (pass `{ cipherSuite }` to `MlsClient.create`):
-
-| Id | Name |
-| --- | --- |
-| 1 (default) | `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519` |
-| 2 | `MLS_128_DHKEMP256_AES128GCM_SHA256_P256` |
-| 3 | `MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519` |
-| 5 (AWS-LC only) | `MLS_256_DHKEMP521_AES256GCM_SHA512_P521` |
-| 7 | `MLS_256_DHKEMP384_AES256GCM_SHA384_P384` |
-
 ### Errors
 
 Failed operations throw `MlsError`, with a `code` of `INVALID_INPUT`, `UNSUPPORTED_CIPHER_SUITE`, `GROUP_NOT_FOUND`, `INVALID_STATE` or `PROTOCOL`:
@@ -325,6 +238,17 @@ try {
 }
 ```
 
+
+Cipher suites (pass `{ cipherSuite }` to `MlsClient.create`):
+
+| Id | Name |
+| --- | --- |
+| 1 (default) | `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519` |
+| 2 | `MLS_128_DHKEMP256_AES128GCM_SHA256_P256` |
+| 3 | `MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519` |
+| 5 (AWS-LC only) | `MLS_256_DHKEMP521_AES256GCM_SHA512_P521` |
+| 7 | `MLS_256_DHKEMP384_AES256GCM_SHA384_P384` |
+
 ## How it works
 
 ```
@@ -335,28 +259,4 @@ your app (TypeScript)
               └─ mls-rs + mls-rs-crypto-rustcrypto (or mls-rs-crypto-awslc on iOS)
 ```
 
-The native module is a Turbo Module generated by [uniffi-bindgen-react-native](https://github.com/jhugman/uniffi-bindgen-react-native). The public API in `src/` wraps the generated bindings, so changes in the generator don't reach your app.
-
-## Development
-
-You need Rust (via `rustup`) and Node with Yarn. To build for iOS you need Xcode. To build for Android you need the NDK and `cargo install cargo-ndk`. After changing the Rust API, regenerate the bindings with `npx ubrn generate all --config ubrn.config.yaml <path to a host build of libreact_native_mls.a>`; it also rewrites `MlsNative.podspec`, so restore the crypto provider selection there (a plugin test checks for it). The Rust crate has a Cargo feature per crypto provider: `rustcrypto` (default) and `aws-lc`. Building the AWS-LC flavor for iOS also needs CMake and `cargo install bindgen-cli`, with `IPHONEOS_DEPLOYMENT_TARGET=15.1` set; see `.github/workflows/build-native.yml`.
-
-```bash
-yarn                  # install
-yarn test:rust        # Rust tests
-yarn test:bindings    # build the Rust library and generate Node bindings (Linux)
-yarn test             # TypeScript API tests against the real Rust library
-yarn ubrn:ios         # build the xcframework and regenerate bindings
-yarn ubrn:android     # build the Android libraries and regenerate bindings
-yarn example ios      # run the Expo example app
-```
-
-Releases are built by `.github/workflows/release.yml`: pushing a `v*` tag builds the binaries on CI and publishes to npm with provenance.
-
-## License
-
-Apache-2.0. See [LICENSE](LICENSE).
-
-## Acknowledgements
-
-Built on [mls-rs](https://github.com/awslabs/mls-rs), and scaffolded with [create-react-native-library](https://github.com/callstack/react-native-builder-bob) and [uniffi-bindgen-react-native](https://github.com/jhugman/uniffi-bindgen-react-native).
+The native module is a Turbo Module generated by [uniffi-bindgen-react-native](https://github.com/jhugman/uniffi-bindgen-react-native).
