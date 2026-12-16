@@ -7,11 +7,19 @@ appId: io.github.reactnativemls.example
 - extendedWaitUntil:
     visible: "react-native-mls native .*"
     timeout: 60000
+# The demo runs asynchronously (storage is async): wait for its last line.
+- extendedWaitUntil:
+    visible: 'Bob decrypted: .*'
+    timeout: 30000
 # The crypto provider the run expects (passed with -e PROVIDER=...).
 - assertVisible: "react-native-mls native .* \\(${PROVIDER}\\)"
 - assertVisible: "Alice created a group and added Bob .*"
 - assertVisible: "Bob joined: 2 members"
 - assertVisible: 'Alice decrypted: "Hello from Bob!" .*'
+- assertVisible: "Alice lost a commit race, then retried .*"
+- assertVisible: "Epoch authenticators match: true"
+- assertVisible: "Loading an unknown group throws GROUP_NOT_FOUND"
 - assertVisible: "Alice restored from saved state: 1 group\\(s\\)"
+- assertVisible: 'Bob decrypted: "Hi Bob, from the restored state"'
 - assertNotVisible: "Error:.*"
 - assertNotVisible: "Native module not available.*"
