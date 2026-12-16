@@ -33,10 +33,11 @@ By default the cryptography comes from the pure-Rust [RustCrypto](https://github
 ```json
 {
   "expo": {
-    "plugins": ["@react-native-mls/react-native-mls",{ "ios": { "cryptoProvider": "aws-lc" } }]
+    "plugins": [
+      ["@react-native-mls/react-native-mls", { "ios": { "cryptoProvider": "aws-lc" } }]
+    ]
   }
 }
-
 ```
 
 Android always uses RustCrypto: AWS-LC crashes on x86_64 Android. Both providers speak the same MLS wire format, so an iOS app using AWS-LC and an Android app using RustCrypto can share groups. A client's saved state (`exportState()`) should be restored by a build with the same provider. `cryptoProvider()` returns the provider the app was built with.
@@ -56,7 +57,13 @@ REACT_NATIVE_MLS_CRYPTO_PROVIDER=aws-lc pod install
 
 or add `"react-native-mls.cryptoProvider": "aws-lc"` to `ios/Podfile.properties.json`.
 
+## Usage
+
+See the [example app](example/) and its [README](example/README.md): commits and your delivery service, saving state, freeing native memory, verifying identities and errors.
+
 ## Cipher suites
+
+Pass `{ cipherSuite }` to `MlsClient.create`:
 
 | Id | Name |
 | --- | --- |
