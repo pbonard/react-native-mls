@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### Fixes
+
+- **The Expo config plugin is found again.** `package.json` `exports` did not list `app.plugin.js`, so Expo could not resolve it and warned that the package "does not contain a valid config plugin". The plugin now loads when you add `@react-native-mls/react-native-mls` to `plugins`.
+
 ## 0.2.0
 
 ### Security fix
