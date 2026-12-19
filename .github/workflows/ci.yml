@@ -162,7 +162,12 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: ios-xcframework
-          path: build
+          # A single-directory artifact holds the directory's contents, so
+          # download it into the xcframework's own folder.
+          path: build/ReactNativeMlsFramework.xcframework
+
+      - name: Check the iOS xcframework
+        run: test -f build/ReactNativeMlsFramework.xcframework/Info.plist
 
       - name: Use appropriate Xcode version
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
