@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0
+
+### Breaking: groups saved by 0.2 can't be loaded
+
+Pre-shared keys, branching and reinit need an mls-rs feature that changes how group state is stored. **Group states saved by 0.2.x can't be loaded by 0.3.**
+
+- `MlsClient.restore()` still restores a 0.2 client state: identity, signature key and unused key packages are kept, so the user keeps the same identity. Its groups are dropped and listed in `client.droppedGroupIds`.
+- `client.importGroup()` throws `INVALID_STATE` for a group saved by 0.2.
+- Re-join dropped groups: have a member add the client again, or join with `joinGroupExternal()` from a GroupInfo another member shares (pass `removeIndex` to replace the old leaf).
+
+States saved by 0.3 can't be loaded by 0.2.
+
+### New
+
+- **External joins.** `group.groupInfo()` and `client.joinGroupExternal(groupInfo, { removeIndex })`: join without being added, e.g. a new device, or rejoin after losing state.
+- **Extensions.** Group context extensions (`createGroup(id, { groupContextExtensions })`, `group.groupContextExtensions()`), leaf node extensions (`generateKeyPackage({ leafNodeExtensions })`, `member.extensions`) and key package extensions. Declare custom types with `extensionTypes`.
+- **Custom proposals.** `group.proposeCustom(type, data)` and `commit({ customProposals })`. Declare custom types with `proposalTypes`.
+- **Pre-shared keys.** External PSKs (`client.addExternalPsk(id, secret)`, saved with the client) and resumption PSKs, by commit (`externalPsks`, `resumptionPskEpochs`) or proposal (`proposeExternalPsk`, `proposeResumptionPsk`).
+- **Branching.** `group.branch(keyPackages)` and `group.joinBranch(welcome)`.
+- **Reinit.** `commit({ reinit: { cipherSuite } })` or `proposeReinit()`, then `reinitKeyPackage()`, `reinitCommit()` and `joinReinit()`, also across app restarts. A reinitialized group can't be used for anything else.
+- **App callbacks.** `approveProposal` accepts or rejects each proposal in a commit; `validateCredential` accepts or rejects members' credentials. Pass them as `callbacks` to `create()` and `restore()`. Rejections throw the new error code `REJECTED`.
+- **X.509 credentials.** `x509TrustAnchors`, `client.createCertificateRequest()` (a CSR signed with the client's key), `client.setCredential({ type: 'x509', certificateChain })`. Chains are validated against the trust anchors and must certify the member's key. A member's `identity` is its certificate's common name.
+- `group.commit(options)` puts several changes in one commit. `proposeAdd`, `proposeRemove`, `proposeUpdate` and `proposeGroupContextExtensions` propose them on their own.
+- `processMessage(message, { timeSent })` checks the certificates and key packages in a commit against that time.
+- Members and received proposals now carry their credential and extensions; processed commits say whether they were external joins or reinits.
+
 ## 0.2.1
 
 ### Fixes
