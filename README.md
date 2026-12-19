@@ -39,8 +39,6 @@ Autolinking handles the rest.
 
 See the [example app](example/) and its [README](example/README.md): commits and your delivery service, saving state, freeing native memory, verifying identities and errors, and the rest of MLS: external joins, extensions and custom proposals, approval callbacks, pre-shared keys, branching, reinitialization and X.509 credentials.
 
-Upgrading from 0.2: group states saved by 0.2 can't be loaded by 0.3; see the [changelog](CHANGELOG.md).
-
 ## Cipher suites
 
 Pass `{ cipherSuite }` to `MlsClient.create`:

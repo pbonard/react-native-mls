@@ -96,7 +96,6 @@ describe('extensions and custom proposals', () => {
     const received = group.processMessage(proposal);
     expect(received).toMatchObject({
       type: 'proposal',
-      senderIndex: 1,
       sender: { type: 'member', index: 1 },
       proposal: { type: 'custom', proposalType: PROPOSAL },
     });

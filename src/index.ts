@@ -3,7 +3,6 @@ export {
   DEFAULT_CIPHER_SUITE,
   MlsClient,
   MlsGroup,
-  cryptoProvider,
   nativeVersion,
   supportedCipherSuites,
 } from './mls';
@@ -16,7 +15,6 @@ export type {
   Credential,
   CredentialCheck,
   CredentialInput,
-  CryptoProvider,
   EncryptResult,
   Extension,
   ExtensionInput,

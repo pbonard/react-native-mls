@@ -11,7 +11,6 @@ appId: io.github.reactnativemls.example
 - extendedWaitUntil:
     visible: 'Bob decrypted: .*'
     timeout: 30000
-- assertVisible: "react-native-mls native .* \\(rustcrypto\\)"
 - assertVisible: "Alice created a group and added Bob .*"
 - assertVisible: "Bob joined: 2 members"
 - assertVisible: 'Alice decrypted: "Hello from Bob!" .*'

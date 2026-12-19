@@ -70,18 +70,6 @@ type Config = IntoConfigOutput<
 
 type Group = mls_rs::Group<Config>;
 
-/// MLS cipher suite identifiers (RFC 9420, section 17.1).
-pub mod cipher_suites {
-    /// MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519
-    pub const CURVE25519_AES128: u16 = 1;
-    /// MLS_128_DHKEMP256_AES128GCM_SHA256_P256
-    pub const P256_AES128: u16 = 2;
-    /// MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519
-    pub const CURVE25519_CHACHA: u16 = 3;
-    /// MLS_256_DHKEMP384_AES256GCM_SHA384_P384
-    pub const P384_AES256: u16 = 7;
-}
-
 /// Cipher suites supported by this build.
 #[uniffi::export]
 pub fn supported_cipher_suites() -> Vec<u16> {
@@ -90,13 +78,6 @@ pub fn supported_cipher_suites() -> Vec<u16> {
         .into_iter()
         .map(u16::from)
         .collect()
-}
-
-/// The crypto provider this native library was built with: always
-/// "rustcrypto" (AWS-LC was removed in 0.3).
-#[uniffi::export]
-pub fn crypto_provider() -> String {
-    "rustcrypto".to_string()
 }
 
 /// Version of this native library.
@@ -342,7 +323,6 @@ pub enum ProcessedMessage {
     /// A proposal was received and cached; it takes effect with the next
     /// commit.
     Proposal {
-        sender_index: Option<u32>,
         sender: ProposalSender,
         proposal: Proposal,
     },
@@ -388,8 +368,6 @@ struct Core {
     /// group must share one object: two independent copies would advance
     /// their key ratchets separately and reuse message keys.
     live_groups: Mutex<HashMap<Vec<u8>, Weak<MlsGroup>>>,
-    /// Groups found in a state saved by version 0.2, which can't be loaded.
-    dropped_group_ids: Vec<Vec<u8>>,
 }
 
 fn read<T>(lock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
@@ -527,7 +505,6 @@ impl MlsClient {
         settings: Settings,
         store: Store,
         callbacks: Callbacks,
-        dropped_group_ids: Vec<Vec<u8>>,
     ) -> Result<Self, MlsError> {
         let store = SharedStore::new(store);
         let client = build_client(&secrets, &settings, &store, &callbacks)?;
@@ -539,7 +516,6 @@ impl MlsClient {
                 settings: RwLock::new(settings),
                 callbacks,
                 live_groups: Mutex::new(HashMap::new()),
-                dropped_group_ids,
             }),
         })
     }
@@ -578,8 +554,7 @@ impl MlsClient {
     }
 
     /// Restore a client from bytes returned by [`MlsClient::export_state`]
-    /// or [`MlsClient::export_client_state`]. A state saved by version 0.2
-    /// restores the client without its groups; see `dropped_group_ids`.
+    /// or [`MlsClient::export_client_state`].
     #[uniffi::constructor]
     pub fn restore(state: Vec<u8>) -> Result<Arc<Self>, MlsError> {
         Self::restore_client(state, None)
@@ -629,33 +604,19 @@ impl MlsClient {
             x509_trust_anchors: options.x509_trust_anchors,
         };
         let store = Store::new(settings.max_epoch_retention as usize);
-        Self::build(secrets, settings, store, callbacks, Vec::new()).map(Arc::new)
+        Self::build(secrets, settings, store, callbacks).map(Arc::new)
     }
 
     fn restore_client(state: Vec<u8>, callbacks: Callbacks) -> Result<Arc<Self>, MlsError> {
         let state = Zeroizing::new(state);
         let decoded = state::decode(&state)?;
         cipher_suite_provider(decoded.secrets.cipher_suite)?;
-        Self::build(
-            decoded.secrets,
-            decoded.settings,
-            decoded.store,
-            callbacks,
-            decoded.dropped_group_ids,
-        )
-        .map(Arc::new)
+        Self::build(decoded.secrets, decoded.settings, decoded.store, callbacks).map(Arc::new)
     }
 }
 
 #[uniffi::export]
 impl MlsClient {
-    /// Ids of the groups in a state saved by react-native-mls 0.2. Their
-    /// state can't be loaded by this version: re-join them (e.g. with
-    /// `join_group_external`) or have a member add this client again.
-    pub fn dropped_group_ids(&self) -> Vec<Vec<u8>> {
-        self.core.dropped_group_ids.clone()
-    }
-
     /// Serialize the complete client: signature key, credential, unused key
     /// packages, external pre-shared keys and every group. The bytes contain
     /// private keys: store them encrypted.
@@ -1295,17 +1256,10 @@ impl MlsGroup {
                     reinit: None,
                 }
             }
-            ReceivedMessage::Proposal(proposal) => {
-                let sender = proposal_sender_from(&proposal.sender);
-                ProcessedMessage::Proposal {
-                    sender_index: match sender {
-                        ProposalSender::Member { index } => Some(index),
-                        _ => None,
-                    },
-                    sender,
-                    proposal: proposal_from(&(&proposal.proposal).into()),
-                }
-            }
+            ReceivedMessage::Proposal(proposal) => ProcessedMessage::Proposal {
+                sender: proposal_sender_from(&proposal.sender),
+                proposal: proposal_from(&(&proposal.proposal).into()),
+            },
             ReceivedMessage::GroupInfo(_)
             | ReceivedMessage::Welcome
             | ReceivedMessage::KeyPackage(_) => ProcessedMessage::Other,

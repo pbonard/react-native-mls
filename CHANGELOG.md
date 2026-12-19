@@ -2,24 +2,13 @@
 
 ## 0.3.0
 
-### Breaking: groups saved by 0.2 can't be loaded
+### Breaking
 
-Pre-shared keys, branching and reinit need an mls-rs feature that changes how group state is stored. **Group states saved by 0.2.x can't be loaded by 0.3.**
-
-- `MlsClient.restore()` still restores a 0.2 client state: identity, signature key and unused key packages are kept, so the user keeps the same identity. Its groups are dropped and listed in `client.droppedGroupIds`.
-- `client.importGroup()` throws `INVALID_STATE` for a group saved by 0.2.
-- Re-join dropped groups: have a member add the client again, or join with `joinGroupExternal()` from a GroupInfo another member shares (pass `removeIndex` to replace the old leaf).
-
-States saved by 0.3 can't be loaded by 0.2.
-
-### Breaking: AWS-LC removed
-
-RustCrypto is now the only crypto provider, on every platform. The iOS AWS-LC build is gone, and with it cipher suite 5 (`MLS_256_DHKEMP521_AES256GCM_SHA512_P521`), which only AWS-LC supported.
-
-- Remove `cryptoProvider` from the Expo plugin options: `"aws-lc"` now fails the prebuild with an explanation, `"rustcrypto"` is ignored with a warning. The plugin removes the old setting from `Podfile.properties.json`.
-- In a bare React Native app, drop `REACT_NATIVE_MLS_CRYPTO_PROVIDER` and `react-native-mls.cryptoProvider` in `Podfile.properties.json`; they're ignored.
-- Groups using cipher suite 5 can't be used: re-create them with another suite. Nothing changes for other suites: AWS-LC and RustCrypto produce the same MLS messages.
-- `cryptoProvider()` always returns `'rustcrypto'`.
+- **Saved state from 0.2 can't be loaded.** Pre-shared keys, branching and reinit need an mls-rs feature that changes how group state is stored, so client and group states saved by 0.2 are rejected (`INVALID_STATE`, unsupported state version). Create new clients, and re-create or re-join groups. States saved by 0.3 can't be loaded by 0.2.
+- **AWS-LC removed.** RustCrypto is the only crypto provider, on every platform, and iOS ships one xcframework. Cipher suite 5 (`MLS_256_DHKEMP521_AES256GCM_SHA512_P521`), which only AWS-LC supported, is gone; other suites are unaffected (both providers produce the same MLS messages).
+  - `cryptoProvider()` and the `CryptoProvider` type are removed.
+  - The Expo plugin's `cryptoProvider` option is removed. Delete it from your app config, and delete `react-native-mls.cryptoProvider` from `ios/Podfile.properties.json` (a bare app's `REACT_NATIVE_MLS_CRYPTO_PROVIDER` is no longer read either).
+- A received proposal's `senderIndex` is replaced by `sender` (`{ type: 'member', index }`, `{ type: 'external', index }` or `{ type: 'newMember' }`).
 
 ### New
 

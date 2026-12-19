@@ -70,9 +70,6 @@ protected:
   jsi::Value cpp_uniffi_react_native_mls_fn_method_mlsclient_delete_group(
       jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
       size_t count);
-  jsi::Value cpp_uniffi_react_native_mls_fn_method_mlsclient_dropped_group_ids(
-      jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
-      size_t count);
   jsi::Value
   cpp_uniffi_react_native_mls_fn_method_mlsclient_export_client_state(
       jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
@@ -258,16 +255,10 @@ protected:
   cpp_uniffi_react_native_mls_fn_method_mlscallbacks_validate_credential(
       jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
       size_t count);
-  jsi::Value cpp_uniffi_react_native_mls_fn_func_crypto_provider(
-      jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
-      size_t count);
   jsi::Value cpp_uniffi_react_native_mls_fn_func_native_version(
       jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
       size_t count);
   jsi::Value cpp_uniffi_react_native_mls_fn_func_supported_cipher_suites(
-      jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
-      size_t count);
-  jsi::Value cpp_uniffi_react_native_mls_checksum_func_crypto_provider(
       jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
       size_t count);
   jsi::Value cpp_uniffi_react_native_mls_checksum_func_native_version(
@@ -294,10 +285,6 @@ protected:
       jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
       size_t count);
   jsi::Value cpp_uniffi_react_native_mls_checksum_method_mlsclient_delete_group(
-      jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
-      size_t count);
-  jsi::Value
-  cpp_uniffi_react_native_mls_checksum_method_mlsclient_dropped_group_ids(
       jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args,
       size_t count);
   jsi::Value

@@ -57,26 +57,6 @@ const uniffiIsDebug =
 // Public interface members begin here.
 
 /**
- * The crypto provider this native library was built with: always
- * "rustcrypto" (AWS-LC was removed in 0.3).
- */
-export function cryptoProvider(): string {
-  const __rb: Uint8Array = uniffiCaller.rustCall(
-    /*caller:*/ (callStatus) => {
-      return nativeModule().ubrn_uniffi_react_native_mls_fn_func_crypto_provider(
-        callStatus
-      );
-    },
-    /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString)
-  );
-  try {
-    return FfiConverterString.lift(__rb);
-  } finally {
-    nativeModule().rustbuffer_free(__rb);
-  }
-}
-
-/**
  * Version of this native library.
  */
 export function nativeVersion(): string {
@@ -2416,11 +2396,7 @@ export const ProcessedMessage = (() => {
 
   type Proposal__interface = {
     tag: ProcessedMessage_Tags.Proposal;
-    inner: Readonly<{
-      senderIndex?: number;
-      sender: ProposalSender;
-      proposal: Proposal;
-    }>;
+    inner: Readonly<{ sender: ProposalSender; proposal: Proposal }>;
   };
   /**
    * A proposal was received and cached; it takes effect with the next
@@ -2433,22 +2409,13 @@ export const ProcessedMessage = (() => {
      */
     readonly [uniffiTypeNameSymbol] = 'ProcessedMessage';
     readonly tag = ProcessedMessage_Tags.Proposal;
-    readonly inner: Readonly<{
-      senderIndex?: number;
-      sender: ProposalSender;
-      proposal: Proposal;
-    }>;
-    constructor(inner: {
-      senderIndex?: number;
-      sender: ProposalSender;
-      proposal: Proposal;
-    }) {
+    readonly inner: Readonly<{ sender: ProposalSender; proposal: Proposal }>;
+    constructor(inner: { sender: ProposalSender; proposal: Proposal }) {
       super('ProcessedMessage', 'Proposal');
 
       this.inner = Object.freeze(inner);
     }
     static new(inner: {
-      senderIndex?: number;
       sender: ProposalSender;
       proposal: Proposal;
     }): Proposal_ {
@@ -2528,7 +2495,6 @@ const FfiConverterTypeProcessedMessage = (() => {
           });
         case 3:
           return new ProcessedMessage.Proposal({
-            senderIndex: FfiConverterOptionalUInt32.readFromCursor(c),
             sender: FfiConverterTypeProposalSender.readFromCursor(c),
             proposal: FfiConverterTypeProposal.readFromCursor(c),
           });
@@ -2561,7 +2527,6 @@ const FfiConverterTypeProcessedMessage = (() => {
         case ProcessedMessage_Tags.Proposal: {
           c.writeI32(3);
           const inner = value.inner;
-          FfiConverterOptionalUInt32.writeIntoCursor(inner.senderIndex, c);
           FfiConverterTypeProposalSender.writeIntoCursor(inner.sender, c);
           FfiConverterTypeProposal.writeIntoCursor(inner.proposal, c);
           return;
@@ -2602,7 +2567,6 @@ const FfiConverterTypeProcessedMessage = (() => {
         case ProcessedMessage_Tags.Proposal: {
           const inner = value.inner;
           let size = 4;
-          size += FfiConverterOptionalUInt32.allocationSize(inner.senderIndex);
           size += FfiConverterTypeProposalSender.allocationSize(inner.sender);
           size += FfiConverterTypeProposal.allocationSize(inner.proposal);
           return size;
@@ -5545,12 +5509,6 @@ export interface MlsClientLike {
    */
   deleteGroup(groupId: ArrayBuffer): boolean;
   /**
-   * Ids of the groups in a state saved by react-native-mls 0.2. Their
-   * state can't be loaded by this version: re-join them (e.g. with
-   * `join_group_external`) or have a member add this client again.
-   */
-  droppedGroupIds(): Array<ArrayBuffer>;
-  /**
    * Serialize the client without its groups. For storing each group
    * separately: save this, and each group's [`MlsGroup::export_state`];
    * restore with [`MlsClient::restore`] and [`MlsClient::import_group`].
@@ -5749,8 +5707,7 @@ export class MlsClient extends UniffiAbstractObject implements MlsClientLike {
 
   /**
    * Restore a client from bytes returned by [`MlsClient::export_state`]
-   * or [`MlsClient::export_client_state`]. A state saved by version 0.2
-   * restores the client without its groups; see `dropped_group_ids`.
+   * or [`MlsClient::export_client_state`].
    */
   static restore(state: ArrayBuffer): MlsClientLike /*throws*/ {
     return FfiConverterTypeMlsClient.lift(
@@ -5951,28 +5908,6 @@ export class MlsClient extends UniffiAbstractObject implements MlsClientLike {
         /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString)
       )
     );
-  }
-
-  /**
-   * Ids of the groups in a state saved by react-native-mls 0.2. Their
-   * state can't be loaded by this version: re-join them (e.g. with
-   * `join_group_external`) or have a member add this client again.
-   */
-  droppedGroupIds(): Array<ArrayBuffer> {
-    const __rb: Uint8Array = uniffiCaller.rustCall(
-      /*caller:*/ (callStatus) => {
-        return nativeModule().ubrn_uniffi_react_native_mls_fn_method_mlsclient_dropped_group_ids(
-          uniffiTypeMlsClientObjectFactory.clonePointer(this),
-          callStatus
-        );
-      },
-      /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString)
-    );
-    try {
-      return FfiConverterSequenceBytes.lift(__rb);
-    } finally {
-      nativeModule().rustbuffer_free(__rb);
-    }
   }
 
   /**
@@ -6536,14 +6471,6 @@ function uniffiEnsureInitialized() {
     );
   }
   if (
-    nativeModule().ubrn_uniffi_react_native_mls_checksum_func_crypto_provider() !==
-    41497
-  ) {
-    throw new UniffiInternalError.ApiChecksumMismatch(
-      'uniffi_react_native_mls_checksum_func_crypto_provider'
-    );
-  }
-  if (
     nativeModule().ubrn_uniffi_react_native_mls_checksum_func_native_version() !==
     44227
   ) {
@@ -6593,7 +6520,7 @@ function uniffiEnsureInitialized() {
   }
   if (
     nativeModule().ubrn_uniffi_react_native_mls_checksum_constructor_mlsclient_restore() !==
-    14254
+    28457
   ) {
     throw new UniffiInternalError.ApiChecksumMismatch(
       'uniffi_react_native_mls_checksum_constructor_mlsclient_restore'
@@ -6653,14 +6580,6 @@ function uniffiEnsureInitialized() {
   ) {
     throw new UniffiInternalError.ApiChecksumMismatch(
       'uniffi_react_native_mls_checksum_method_mlsclient_delete_group'
-    );
-  }
-  if (
-    nativeModule().ubrn_uniffi_react_native_mls_checksum_method_mlsclient_dropped_group_ids() !==
-    30313
-  ) {
-    throw new UniffiInternalError.ApiChecksumMismatch(
-      'uniffi_react_native_mls_checksum_method_mlsclient_dropped_group_ids'
     );
   }
   if (

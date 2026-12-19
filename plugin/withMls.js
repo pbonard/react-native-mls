@@ -26,9 +26,6 @@ const pkg = require('../package.json');
 
 const MIN_ANDROID_SDK = 24;
 const MIN_IOS_VERSION = '15.1';
-// Written by versions before 0.3 to pick an iOS crypto provider; removed
-// from Podfile.properties.json now that RustCrypto is the only one.
-const CRYPTO_PROVIDER_KEY = 'react-native-mls.cryptoProvider';
 
 function compareVersions(a, b) {
   const pa = String(a).split('.').map(Number);
@@ -58,23 +55,6 @@ function withMls(config, props) {
   const requestedIos = options.ios?.deploymentTarget;
   const minSdk = Math.max(MIN_ANDROID_SDK, requestedSdk || 0);
   const iosTarget = maxVersion(requestedIos, MIN_IOS_VERSION);
-
-  // The crypto provider option was removed in 0.3: RustCrypto is the only
-  // one. Refuse AWS-LC rather than silently building something else.
-  for (const platform of ['ios', 'android']) {
-    const provider = options[platform]?.cryptoProvider;
-    if (provider === undefined) continue;
-    if (provider !== 'rustcrypto') {
-      throw new Error(
-        `react-native-mls: ${platform}.cryptoProvider "${provider}" is not supported. AWS-LC was removed in react-native-mls 0.3; remove the cryptoProvider option (RustCrypto is always used).`
-      );
-    }
-    WarningAggregator.addWarningForPlatform(
-      platform,
-      'react-native-mls',
-      `${platform}.cryptoProvider is no longer needed: RustCrypto is always used. Remove the option.`
-    );
-  }
 
   const newArch = [
     config.newArchEnabled,
@@ -110,7 +90,6 @@ function withMls(config, props) {
     } else if (requestedIos) {
       cfg.modResults[key] = iosTarget;
     }
-    delete cfg.modResults[CRYPTO_PROVIDER_KEY];
     return cfg;
   });
 
@@ -120,4 +99,3 @@ function withMls(config, props) {
 module.exports = createRunOncePlugin(withMls, pkg.name, pkg.version);
 module.exports.MIN_ANDROID_SDK = MIN_ANDROID_SDK;
 module.exports.MIN_IOS_VERSION = MIN_IOS_VERSION;
-module.exports.CRYPTO_PROVIDER_KEY = CRYPTO_PROVIDER_KEY;

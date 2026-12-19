@@ -1,5 +1,5 @@
 use react_native_mls::{
-    crypto_provider, supported_cipher_suites, ClientOptions, MlsClient, MlsError, ProcessedMessage,
+    supported_cipher_suites, ClientOptions, MlsClient, MlsError, ProcessedMessage,
 };
 
 const CS: u16 = 1; // MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519
@@ -24,11 +24,6 @@ fn supports_expected_cipher_suites() {
             "missing cipher suite {cs}: {suites:?}"
         );
     }
-}
-
-#[test]
-fn reports_the_crypto_provider() {
-    assert_eq!(crypto_provider(), "rustcrypto");
 }
 
 #[test]

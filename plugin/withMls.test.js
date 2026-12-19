@@ -73,27 +73,6 @@ describe('react-native-mls config plugin', () => {
     expect(podfile['ios.deploymentTarget']).toBe('17.0');
   });
 
-  it('removes the crypto provider setting of older versions', async () => {
-    const { podfile } = await run({}, undefined, {
-      podfile: { [withMls.CRYPTO_PROVIDER_KEY]: 'aws-lc' },
-    });
-    expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBeUndefined();
-  });
-
-  it('rejects AWS-LC, which was removed', async () => {
-    await expect(
-      run({}, { ios: { cryptoProvider: 'aws-lc' } })
-    ).rejects.toThrow(/AWS-LC was removed/);
-  });
-
-  it('accepts and ignores cryptoProvider: rustcrypto', async () => {
-    const { podfile } = await run(
-      {},
-      { ios: { cryptoProvider: 'rustcrypto' } }
-    );
-    expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBeUndefined();
-  });
-
   it('is matched by the podspec', () => {
     // `ubrn generate` rewrites MlsNative.podspec; this fails if a
     // regeneration links another framework.

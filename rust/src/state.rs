@@ -10,12 +10,6 @@
 //!
 //! Both use the MLS TLS encoding and contain private keys: apps must store
 //! them encrypted at rest.
-//!
-//! Version 1 was written by react-native-mls 0.2. Its groups can't be loaded
-//! by this version: mls-rs stores group state differently once pre-shared
-//! keys are enabled. A version 1 client blob still restores the client
-//! (identity, signature key, settings, key packages); its groups are dropped
-//! and their ids reported, so the app can re-join them.
 
 use mls_rs_codec::{MlsDecode, MlsEncode, MlsSize};
 use mls_rs_core::key_package::KeyPackageData;
@@ -26,10 +20,8 @@ use crate::storage::{ReinitRecord, Store, StoredEpoch, StoredGroup};
 
 const MAGIC: &[u8; 5] = b"RNMLS";
 const VERSION: u8 = 2;
-const VERSION_0_2: u8 = 1;
 const GROUP_MAGIC: &[u8; 5] = b"RNMLG";
 const GROUP_VERSION: u8 = 2;
-const GROUP_VERSION_0_2: u8 = 1;
 
 #[derive(MlsEncode, MlsDecode, MlsSize)]
 pub(crate) struct PersistedClient {
@@ -53,30 +45,7 @@ pub(crate) struct PersistedClient {
     pub external_psks: Vec<PersistedPsk>,
 }
 
-/// Version 1 (react-native-mls 0.2).
-#[derive(MlsDecode, MlsSize, MlsEncode)]
-struct PersistedClientV1 {
-    cipher_suite: u16,
-    #[mls_codec(with = "mls_rs_codec::byte_vec")]
-    identity: Vec<u8>,
-    #[mls_codec(with = "mls_rs_codec::byte_vec")]
-    signature_public_key: Vec<u8>,
-    #[mls_codec(with = "mls_rs_codec::byte_vec")]
-    signature_secret_key: Vec<u8>,
-    max_epoch_retention: u32,
-    use_ratchet_tree_extension: bool,
-    key_package_lifetime_seconds: u64,
-    groups: Vec<PersistedGroupV1>,
-    key_packages: Vec<PersistedKeyPackage>,
-}
-
 impl Drop for PersistedClient {
-    fn drop(&mut self) {
-        zeroize::Zeroize::zeroize(&mut self.signature_secret_key);
-    }
-}
-
-impl Drop for PersistedClientV1 {
     fn drop(&mut self) {
         zeroize::Zeroize::zeroize(&mut self.signature_secret_key);
     }
@@ -110,22 +79,6 @@ pub(crate) struct PersistedGroup {
 }
 
 impl Drop for PersistedGroup {
-    fn drop(&mut self) {
-        zeroize::Zeroize::zeroize(&mut self.state);
-    }
-}
-
-/// A group as written by version 1. Only its id is used.
-#[derive(MlsEncode, MlsDecode, MlsSize)]
-struct PersistedGroupV1 {
-    #[mls_codec(with = "mls_rs_codec::byte_vec")]
-    id: Vec<u8>,
-    #[mls_codec(with = "mls_rs_codec::byte_vec")]
-    state: Vec<u8>,
-    epochs: Vec<StoredEpoch>,
-}
-
-impl Drop for PersistedGroupV1 {
     fn drop(&mut self) {
         zeroize::Zeroize::zeroize(&mut self.state);
     }
@@ -177,8 +130,6 @@ pub(crate) struct Decoded {
     pub secrets: ClientSecrets,
     pub settings: Settings,
     pub store: Store,
-    /// Ids of groups found in a version 1 blob, which can't be loaded.
-    pub dropped_group_ids: Vec<Vec<u8>>,
 }
 
 /// Encode the client. With `include_groups` false, the blob holds no groups.
@@ -254,30 +205,20 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, MlsError> {
         .split_first()
         .ok_or_else(|| MlsError::invalid_state("truncated client state"))?;
 
-    let decoded = match version {
-        VERSION => {
-            let persisted = PersistedClient::mls_decode(&mut rest)
-                .map_err(|e| MlsError::invalid_state(e.to_string()))?;
-            from_v2(persisted)
-        }
-        VERSION_0_2 => {
-            let persisted = PersistedClientV1::mls_decode(&mut rest)
-                .map_err(|e| MlsError::invalid_state(e.to_string()))?;
-            from_v1(persisted)
-        }
-        _ => {
-            return Err(MlsError::invalid_state(format!(
-                "unsupported client state version {version}"
-            )))
-        }
-    };
+    if version != VERSION {
+        return Err(MlsError::invalid_state(format!(
+            "unsupported client state version {version}"
+        )));
+    }
+    let persisted = PersistedClient::mls_decode(&mut rest)
+        .map_err(|e| MlsError::invalid_state(e.to_string()))?;
     if !rest.is_empty() {
         return Err(MlsError::invalid_state("trailing bytes after client state"));
     }
-    Ok(decoded)
+    Ok(from_persisted(persisted))
 }
 
-fn from_v2(mut p: PersistedClient) -> Decoded {
+fn from_persisted(mut p: PersistedClient) -> Decoded {
     let settings = Settings {
         max_epoch_retention: p.max_epoch_retention,
         use_ratchet_tree_extension: p.use_ratchet_tree_extension,
@@ -315,43 +256,6 @@ fn from_v2(mut p: PersistedClient) -> Decoded {
         secrets,
         settings,
         store,
-        dropped_group_ids: Vec::new(),
-    }
-}
-
-fn from_v1(mut p: PersistedClientV1) -> Decoded {
-    let settings = Settings {
-        max_epoch_retention: p.max_epoch_retention,
-        use_ratchet_tree_extension: p.use_ratchet_tree_extension,
-        key_package_lifetime_seconds: p.key_package_lifetime_seconds,
-        extension_types: Vec::new(),
-        proposal_types: Vec::new(),
-        x509_trust_anchors: Vec::new(),
-    };
-
-    let mut store = Store::new(settings.max_epoch_retention as usize);
-    for kp in p.key_packages.drain(..) {
-        store.key_packages.insert(kp.id, kp.data);
-    }
-    let dropped_group_ids = p
-        .groups
-        .iter_mut()
-        .map(|g| std::mem::take(&mut g.id))
-        .collect();
-
-    let secrets = ClientSecrets {
-        cipher_suite: p.cipher_suite,
-        identity: std::mem::take(&mut p.identity),
-        signature_public_key: std::mem::take(&mut p.signature_public_key),
-        signature_secret_key: Zeroizing::new(std::mem::take(&mut p.signature_secret_key)),
-        certificate_chain: Vec::new(),
-    };
-
-    Decoded {
-        secrets,
-        settings,
-        store,
-        dropped_group_ids,
     }
 }
 
@@ -400,13 +304,6 @@ pub(crate) fn decode_group(bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>, StoredGrou
     let (&version, mut rest) = rest
         .split_first()
         .ok_or_else(|| MlsError::invalid_state("truncated group state"))?;
-    if version == GROUP_VERSION_0_2 {
-        return Err(MlsError::invalid_state(
-            "this group state was saved by react-native-mls 0.2 and can't be loaded by this \
-             version; re-join the group (e.g. with joinGroupExternal) or have a member add \
-             this client again",
-        ));
-    }
     if version != GROUP_VERSION {
         return Err(MlsError::invalid_state(format!(
             "unsupported group state version {version}"
@@ -420,48 +317,4 @@ pub(crate) fn decode_group(bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>, StoredGrou
     let id = std::mem::take(&mut blob.group.id);
     let group = stored_group(&mut blob.group);
     Ok((std::mem::take(&mut blob.owner_signature_key), id, group))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A version 1 blob restores the client and reports its groups.
-    #[test]
-    fn decodes_version_1() {
-        let v1 = PersistedClientV1 {
-            cipher_suite: 1,
-            identity: b"alice".to_vec(),
-            signature_public_key: vec![1; 32],
-            signature_secret_key: vec![2; 32],
-            max_epoch_retention: 5,
-            use_ratchet_tree_extension: false,
-            key_package_lifetime_seconds: 60,
-            groups: vec![PersistedGroupV1 {
-                id: b"g1".to_vec(),
-                state: vec![9; 10],
-                epochs: Vec::new(),
-            }],
-            key_packages: Vec::new(),
-        };
-        let mut bytes = MAGIC.to_vec();
-        bytes.push(VERSION_0_2);
-        v1.mls_encode(&mut bytes).unwrap();
-
-        let decoded = decode(&bytes).unwrap();
-        assert_eq!(decoded.secrets.identity, b"alice");
-        assert_eq!(decoded.secrets.signature_secret_key.as_slice(), &[2; 32]);
-        assert_eq!(decoded.settings.max_epoch_retention, 5);
-        assert!(!decoded.settings.use_ratchet_tree_extension);
-        assert!(decoded.store.groups.is_empty());
-        assert_eq!(decoded.dropped_group_ids, vec![b"g1".to_vec()]);
-    }
-
-    #[test]
-    fn rejects_version_1_group() {
-        let mut bytes = GROUP_MAGIC.to_vec();
-        bytes.push(GROUP_VERSION_0_2);
-        let err = decode_group(&bytes).err().unwrap();
-        assert!(err.to_string().contains("react-native-mls 0.2"), "{err}");
-    }
 }

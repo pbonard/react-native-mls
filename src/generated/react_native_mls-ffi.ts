@@ -193,9 +193,6 @@ interface NativeModuleInterface {
   ubrn_uniffi_react_native_mls_fn_init_callback_vtable_mlscallbacks(
     vtable: UniffiVTableCallbackInterfaceReactNativeMlsMlsCallbacks
   ): void;
-  ubrn_uniffi_react_native_mls_fn_func_crypto_provider(
-    uniffi_out_err: UniffiRustCallStatus
-  ): Uint8Array;
   ubrn_uniffi_react_native_mls_fn_func_native_version(
     uniffi_out_err: UniffiRustCallStatus
   ): Uint8Array;
@@ -265,10 +262,6 @@ interface NativeModuleInterface {
     groupId: Uint8Array,
     uniffi_out_err: UniffiRustCallStatus
   ): number;
-  ubrn_uniffi_react_native_mls_fn_method_mlsclient_dropped_group_ids(
-    uniffiSelf: bigint,
-    uniffi_out_err: UniffiRustCallStatus
-  ): Uint8Array;
   ubrn_uniffi_react_native_mls_fn_method_mlsclient_export_client_state(
     uniffiSelf: bigint,
     uniffi_out_err: UniffiRustCallStatus
@@ -505,7 +498,6 @@ interface NativeModuleInterface {
     uniffi_out_err: UniffiRustCallStatus
   ): Uint8Array;
   ubrn_ffi_react_native_mls_uniffi_contract_version(): number;
-  ubrn_uniffi_react_native_mls_checksum_func_crypto_provider(): number;
   ubrn_uniffi_react_native_mls_checksum_func_native_version(): number;
   ubrn_uniffi_react_native_mls_checksum_func_supported_cipher_suites(): number;
   ubrn_uniffi_react_native_mls_checksum_method_mlscallbacks_approve_proposal(): number;
@@ -520,7 +512,6 @@ interface NativeModuleInterface {
   ubrn_uniffi_react_native_mls_checksum_method_mlsclient_create_group(): number;
   ubrn_uniffi_react_native_mls_checksum_method_mlsclient_credential(): number;
   ubrn_uniffi_react_native_mls_checksum_method_mlsclient_delete_group(): number;
-  ubrn_uniffi_react_native_mls_checksum_method_mlsclient_dropped_group_ids(): number;
   ubrn_uniffi_react_native_mls_checksum_method_mlsclient_export_client_state(): number;
   ubrn_uniffi_react_native_mls_checksum_method_mlsclient_export_state(): number;
   ubrn_uniffi_react_native_mls_checksum_method_mlsclient_external_psk_ids(): number;

@@ -359,8 +359,6 @@ export type ProcessedMessage =
     }
   | {
       type: 'proposal';
-      /** The sender's leaf index, for a member. */
-      senderIndex?: number;
       sender: ProposalSender;
       proposal: Proposal;
     }
@@ -378,17 +376,6 @@ export function supportedCipherSuites(): number[] {
 /** Version of the native Rust library. */
 export function nativeVersion(): string {
   return getBindings().nativeVersion();
-}
-
-/** The crypto provider the native library was built with. */
-export type CryptoProvider = 'rustcrypto';
-
-/**
- * The crypto provider the native library was built with: always
- * `'rustcrypto'` (AWS-LC was removed in 0.3).
- */
-export function cryptoProvider(): CryptoProvider {
-  return getBindings().cryptoProvider() as CryptoProvider;
 }
 
 // --- Conversions between the generated bindings and the public types.
@@ -670,9 +657,6 @@ export class MlsClient {
    * Restore a client saved with `exportState()` (with its groups) or
    * `exportClientState()` (then add groups with `importGroup()`). Pass the
    * callbacks again: they are not saved.
-   *
-   * A state saved by react-native-mls 0.2 restores the client (identity,
-   * signature key, key packages) but not its groups; see `droppedGroupIds`.
    */
   static restore(
     state: BytesLike,
@@ -687,15 +671,6 @@ export class MlsClient {
         : native.MlsClient.restore(bytes)
     );
     return new MlsClient(native, inner);
-  }
-
-  /**
-   * Ids of the groups in a state saved by react-native-mls 0.2, which this
-   * version can't load. Re-join them (e.g. `joinGroupExternal()` with a
-   * GroupInfo from another member) or have a member add this client again.
-   */
-  get droppedGroupIds(): Uint8Array[] {
-    return this.inner.droppedGroupIds().map(toBytes);
   }
 
   /**
@@ -719,8 +694,8 @@ export class MlsClient {
 
   /**
    * Add a group saved from its `groupState` (or `MlsGroup.exportState()`).
-   * Throws `INVALID_STATE` if it belongs to another client, is already
-   * loaded, or was saved by react-native-mls 0.2.
+   * Throws `INVALID_STATE` if it belongs to another client or is already
+   * loaded.
    */
   importGroup(groupState: BytesLike): MlsGroup {
     return new MlsGroup(
@@ -1093,17 +1068,12 @@ export class MlsGroup {
         }
         return out;
       }
-      case 'Proposal': {
-        const out: ProcessedMessage = {
+      case 'Proposal':
+        return {
           type: 'proposal',
           sender: proposalSender(inner.sender as Gen.ProposalSender),
           proposal: proposal(inner.proposal as Gen.Proposal),
         };
-        if (inner.senderIndex !== undefined) {
-          out.senderIndex = inner.senderIndex as number;
-        }
-        return out;
-      }
       default:
         return { type: 'other' };
     }
