@@ -12,6 +12,15 @@ Pre-shared keys, branching and reinit need an mls-rs feature that changes how gr
 
 States saved by 0.3 can't be loaded by 0.2.
 
+### Breaking: AWS-LC removed
+
+RustCrypto is now the only crypto provider, on every platform. The iOS AWS-LC build is gone, and with it cipher suite 5 (`MLS_256_DHKEMP521_AES256GCM_SHA512_P521`), which only AWS-LC supported.
+
+- Remove `cryptoProvider` from the Expo plugin options: `"aws-lc"` now fails the prebuild with an explanation, `"rustcrypto"` is ignored with a warning. The plugin removes the old setting from `Podfile.properties.json`.
+- In a bare React Native app, drop `REACT_NATIVE_MLS_CRYPTO_PROVIDER` and `react-native-mls.cryptoProvider` in `Podfile.properties.json`; they're ignored.
+- Groups using cipher suite 5 can't be used: re-create them with another suite. Nothing changes for other suites: AWS-LC and RustCrypto produce the same MLS messages.
+- `cryptoProvider()` always returns `'rustcrypto'`.
+
 ### New
 
 - **External joins.** `group.groupInfo()` and `client.joinGroupExternal(groupInfo, { removeIndex })`: join without being added, e.g. a new device, or rejoin after losing state.

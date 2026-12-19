@@ -57,7 +57,8 @@ const uniffiIsDebug =
 // Public interface members begin here.
 
 /**
- * The crypto provider this native library was built with: "rustcrypto" or "aws-lc".
+ * The crypto provider this native library was built with: always
+ * "rustcrypto" (AWS-LC was removed in 0.3).
  */
 export function cryptoProvider(): string {
   const __rb: Uint8Array = uniffiCaller.rustCall(
@@ -6536,7 +6537,7 @@ function uniffiEnsureInitialized() {
   }
   if (
     nativeModule().ubrn_uniffi_react_native_mls_checksum_func_crypto_provider() !==
-    43267
+    41497
   ) {
     throw new UniffiInternalError.ApiChecksumMismatch(
       'uniffi_react_native_mls_checksum_func_crypto_provider'

@@ -18,13 +18,7 @@ fn expect_app(msg: ProcessedMessage) -> (Vec<u8>, Vec<u8>) {
 #[test]
 fn supports_expected_cipher_suites() {
     let suites = supported_cipher_suites();
-    // P-521 (5) is only available with AWS-LC.
-    let expected: &[u16] = if cfg!(feature = "aws-lc") {
-        &[1, 2, 3, 5, 7]
-    } else {
-        &[1, 2, 3, 7]
-    };
-    for &cs in expected {
+    for cs in [1, 2, 3, 7] {
         assert!(
             suites.contains(&cs),
             "missing cipher suite {cs}: {suites:?}"
@@ -34,12 +28,7 @@ fn supports_expected_cipher_suites() {
 
 #[test]
 fn reports_the_crypto_provider() {
-    let expected = if cfg!(feature = "aws-lc") {
-        "aws-lc"
-    } else {
-        "rustcrypto"
-    };
-    assert_eq!(crypto_provider(), expected);
+    assert_eq!(crypto_provider(), "rustcrypto");
 }
 
 #[test]

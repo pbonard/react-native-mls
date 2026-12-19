@@ -73,41 +73,36 @@ describe('react-native-mls config plugin', () => {
     expect(podfile['ios.deploymentTarget']).toBe('17.0');
   });
 
-  it('uses RustCrypto on iOS by default', async () => {
-    const { podfile } = await run({});
-    expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBe('rustcrypto');
-  });
-
-  it('selects AWS-LC on iOS when asked', async () => {
-    const { podfile } = await run({}, { ios: { cryptoProvider: 'aws-lc' } });
-    expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBe('aws-lc');
-  });
-
-  it('switches back to RustCrypto when the option is removed', async () => {
+  it('removes the crypto provider setting of older versions', async () => {
     const { podfile } = await run({}, undefined, {
       podfile: { [withMls.CRYPTO_PROVIDER_KEY]: 'aws-lc' },
     });
-    expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBe('rustcrypto');
+    expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBeUndefined();
+  });
+
+  it('rejects AWS-LC, which was removed', async () => {
+    await expect(
+      run({}, { ios: { cryptoProvider: 'aws-lc' } })
+    ).rejects.toThrow(/AWS-LC was removed/);
+  });
+
+  it('accepts and ignores cryptoProvider: rustcrypto', async () => {
+    const { podfile } = await run(
+      {},
+      { ios: { cryptoProvider: 'rustcrypto' } }
+    );
+    expect(podfile[withMls.CRYPTO_PROVIDER_KEY]).toBeUndefined();
   });
 
   it('is matched by the podspec', () => {
-    // `ubrn generate` rewrites MlsNative.podspec without the provider
-    // selection; this fails if a regeneration drops it.
+    // `ubrn generate` rewrites MlsNative.podspec; this fails if a
+    // regeneration links another framework.
     const podspec = fs.readFileSync(
       path.join(__dirname, '..', 'MlsNative.podspec'),
       'utf8'
     );
-    expect(podspec).toContain(withMls.CRYPTO_PROVIDER_KEY);
-    expect(podspec).toContain('REACT_NATIVE_MLS_CRYPTO_PROVIDER');
-    expect(podspec).toContain('ReactNativeMlsFrameworkAwsLc');
     expect(podspec).toContain(
-      's.vendored_frameworks = "build/#{mls_framework_name}.xcframework"'
+      's.vendored_frameworks = "build/ReactNativeMlsFramework.xcframework"'
     );
-  });
-
-  it('rejects an unknown crypto provider', async () => {
-    await expect(
-      run({}, { ios: { cryptoProvider: 'openssl' } })
-    ).rejects.toThrow(/unknown ios.cryptoProvider "openssl"/);
   });
 });

@@ -26,8 +26,8 @@ const pkg = require('../package.json');
 
 const MIN_ANDROID_SDK = 24;
 const MIN_IOS_VERSION = '15.1';
-const CRYPTO_PROVIDERS = ['rustcrypto', 'aws-lc'];
-// Read by MlsNative.podspec to pick the matching prebuilt xcframework.
+// Written by versions before 0.3 to pick an iOS crypto provider; removed
+// from Podfile.properties.json now that RustCrypto is the only one.
 const CRYPTO_PROVIDER_KEY = 'react-native-mls.cryptoProvider';
 
 function compareVersions(a, b) {
@@ -47,7 +47,7 @@ function maxVersion(a, b) {
 
 /**
  * @param {import('@expo/config-plugins').ExpoConfig} config
- * @param {{ android?: { minSdkVersion?: number, cryptoProvider?: string }, ios?: { deploymentTarget?: string, cryptoProvider?: 'rustcrypto' | 'aws-lc' } } | void} props
+ * @param {{ android?: { minSdkVersion?: number }, ios?: { deploymentTarget?: string } } | void} props
  */
 function withMls(config, props) {
   const options = props || {};
@@ -59,17 +59,20 @@ function withMls(config, props) {
   const minSdk = Math.max(MIN_ANDROID_SDK, requestedSdk || 0);
   const iosTarget = maxVersion(requestedIos, MIN_IOS_VERSION);
 
-  const cryptoProvider = options.ios?.cryptoProvider ?? 'rustcrypto';
-  if (!CRYPTO_PROVIDERS.includes(cryptoProvider)) {
-    throw new Error(
-      `react-native-mls: unknown ios.cryptoProvider "${cryptoProvider}". Use "rustcrypto" or "aws-lc".`
-    );
-  }
-  if (options.android?.cryptoProvider !== undefined) {
+  // The crypto provider option was removed in 0.3: RustCrypto is the only
+  // one. Refuse AWS-LC rather than silently building something else.
+  for (const platform of ['ios', 'android']) {
+    const provider = options[platform]?.cryptoProvider;
+    if (provider === undefined) continue;
+    if (provider !== 'rustcrypto') {
+      throw new Error(
+        `react-native-mls: ${platform}.cryptoProvider "${provider}" is not supported. AWS-LC was removed in react-native-mls 0.3; remove the cryptoProvider option (RustCrypto is always used).`
+      );
+    }
     WarningAggregator.addWarningForPlatform(
-      'android',
+      platform,
       'react-native-mls',
-      'android.cryptoProvider is ignored: Android always uses RustCrypto. AWS-LC is only available on iOS (ios.cryptoProvider).'
+      `${platform}.cryptoProvider is no longer needed: RustCrypto is always used. Remove the option.`
     );
   }
 
@@ -107,8 +110,7 @@ function withMls(config, props) {
     } else if (requestedIos) {
       cfg.modResults[key] = iosTarget;
     }
-    // Always written, so switching back to the default takes effect too.
-    cfg.modResults[CRYPTO_PROVIDER_KEY] = cryptoProvider;
+    delete cfg.modResults[CRYPTO_PROVIDER_KEY];
     return cfg;
   });
 
